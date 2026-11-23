@@ -1,0 +1,142 @@
+"""Web API: logins, roles and the complaint -> assign -> repair -> confirm flow."""
+import io
+
+import pytest
+from fastapi.testclient import TestClient
+
+from api import auth
+from api.main import app, init_all
+from src import config, db
+
+JPG = b"\xff\xd8\xff\xe0" + b"\x00" * 200
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    up = tmp_path / "uploads"
+    up.mkdir()
+    monkeypatch.setattr(config, "UPLOAD_DIR", up)
+    monkeypatch.setenv("DEMO_OTP", "1")
+    init_all()
+    auth.create_staff("ENG-1", "Engineer", "engineer", "engineer-pass")
+    auth.create_staff("CTR-1", "Contractor", "contractor", "contractor-pass")
+    auth.create_staff("CTR-2", "Other Contractor", "contractor", "contractor-pass")
+    with TestClient(app) as c:
+        yield c
+
+
+def citizen_token(client, phone="9876543210", name="Priya"):
+    r = client.post("/api/auth/otp/request", json={"phone": phone})
+    assert r.status_code == 200
+    code = r.json()["demo_otp"]
+    r = client.post("/api/auth/otp/verify", json={"phone": phone, "otp": code, "name": name})
+    assert r.status_code == 200
+    return r.json()["token"]
+
+
+def staff_token(client, emp, pw):
+    r = client.post("/api/auth/staff/login", json={"employee_id": emp, "password": pw})
+    assert r.status_code == 200, r.text
+    return r.json()["token"]
+
+
+H = lambda t: {"Authorization": f"Bearer {t}"}
+
+
+def test_password_hashing():
+    h = auth.hash_password("secret-123")
+    assert auth.verify_password("secret-123", h) and not auth.verify_password("wrong", h)
+    assert "secret-123" not in h
+
+
+def test_otp_errors(client):
+    assert client.post("/api/auth/otp/request", json={"phone": "12345"}).status_code == 400
+    client.post("/api/auth/otp/request", json={"phone": "9876543210"})
+    r = client.post("/api/auth/otp/verify", json={"phone": "9876543210", "otp": "000000x"})
+    assert r.status_code == 400 and "Wrong OTP" in r.json()["detail"]
+
+
+def test_wrong_staff_password(client):
+    r = client.post("/api/auth/staff/login", json={"employee_id": "ENG-1", "password": "nope"})
+    assert r.status_code == 400
+
+
+def test_role_separation(client):
+    ct = citizen_token(client)
+    et = staff_token(client, "ENG-1", "engineer-pass")
+    assert client.get("/api/dashboard").status_code == 401
+    assert client.get("/api/dashboard", headers=H(ct)).status_code == 403      # citizen cannot see staff pages
+    assert client.get("/api/dashboard", headers=H(et)).status_code == 200
+    assert client.get("/api/my/complaints", headers=H(et)).status_code == 403  # staff is not a citizen
+    assert client.get("/api/me", headers=H(ct)).json()["role"] == "citizen"
+    client.post("/api/auth/logout", headers=H(ct))
+    assert client.get("/api/me", headers=H(ct)).status_code == 401
+
+
+def test_full_complaint_flow(client):
+    ct = citizen_token(client)
+    et = staff_token(client, "ENG-1", "engineer-pass")
+    xt = staff_token(client, "CTR-1", "contractor-pass")
+    other = staff_token(client, "CTR-2", "contractor-pass")
+
+    r = client.post("/api/complaints", headers=H(ct),
+                    files={"photo": ("p.jpg", io.BytesIO(JPG), "image/jpeg")},
+                    data={"latitude": "12.93", "longitude": "77.58", "severity": "Critical"})
+    assert r.status_code == 200, r.text
+    cid = r.json()["complaint_id"]
+    mine = client.get("/api/my/complaints", headers=H(ct)).json()
+    assert [c["complaint_id"] for c in mine] == [cid] and mine[0]["step"] == 1
+
+    # evidence photo: visible to the owner and staff, not to another citizen
+    url = mine[0]["evidence"][0]["url"]
+    assert client.get(url, headers=H(ct)).status_code == 200
+    assert client.get(url, headers=H(et)).status_code == 200
+    stranger = citizen_token(client, "9123456780", "Ravi")
+    assert client.get(url, headers=H(stranger)).status_code == 403
+    assert client.get(f"/api/complaints/{cid}", headers=H(stranger)).status_code == 403
+
+    # engineer assigns a contractor; only that contractor can report the repair
+    ctr = [s for s in client.get("/api/staff?role=contractor", headers=H(et)).json() if s["employee_id"] == "CTR-1"][0]
+    r = client.post(f"/api/complaints/{cid}/assign", headers=H(et), json={"contractor_id": ctr["id"], "due_date": "2026-11-30"})
+    assert r.json()["status"] == "Assigned"
+    assert [c["complaint_id"] for c in client.get("/api/complaints", headers=H(xt)).json()] == [cid]
+    assert client.get("/api/complaints", headers=H(other)).json() == []
+    files = {"after_photo": ("a.jpg", io.BytesIO(JPG), "image/jpeg")}
+    assert client.post(f"/api/complaints/{cid}/repair", headers=H(other), files=files,
+                       data={"description": "x"}).status_code == 403
+    files = {"after_photo": ("a.jpg", io.BytesIO(JPG), "image/jpeg")}
+    r = client.post(f"/api/complaints/{cid}/repair", headers=H(xt), files=files, data={"description": "Filled with hot mix"})
+    assert r.json()["status"] == "Resolved" and r.json()["step"] == 3
+
+    # citizen says it is NOT fixed -> reopened; then fixed -> closed
+    r = client.post(f"/api/complaints/{cid}/feedback", headers=H(ct), json={"fixed": False, "reason": "still there"})
+    assert r.json()["status"] == "Reopened"
+    client.patch(f"/api/complaints/{cid}/status", headers=H(et), json={"status": "Resolved"})
+    r = client.post(f"/api/complaints/{cid}/feedback", headers=H(ct), json={"fixed": True})
+    assert r.json()["status"] == "Closed" and r.json()["step"] == 4
+
+    k = client.get("/api/dashboard", headers=H(et)).json()["kpis"]
+    assert k["reopened"] == 1 and k["open_complaints"] == 0
+
+
+def test_upload_rejects_bad_types(client):
+    ct = citizen_token(client)
+    r = client.post("/api/complaints", headers=H(ct), files={"photo": ("x.exe", io.BytesIO(b"MZ"), "application/octet-stream")},
+                    data={"latitude": "12.9", "longitude": "77.5"})
+    assert r.status_code == 400
+
+
+def test_media_path_traversal_blocked(client):
+    et = staff_token(client, "ENG-1", "engineer-pass")
+    assert client.get("/api/media?path=../../etc/passwd", headers=H(et)).status_code == 404
+
+
+def test_pothole_review(client):
+    et = staff_token(client, "ENG-1", "engineer-pass")
+    vid = db.create_video("v.mp4", "v.mp4")
+    pid = db.insert_pothole({"video_id": vid, "score": 0.7, "severity": "Critical", "priority": "P1 Urgent"})
+    r = client.patch(f"/api/potholes/{pid}/review", headers=H(et), json={"status": "Rejected", "note": "shadow"})
+    assert r.json()["review_status"] == "Rejected"
+    assert client.get("/api/dashboard", headers=H(et)).json()["kpis"]["open_potholes"] == 0
