@@ -49,6 +49,41 @@ CREATE TABLE IF NOT EXISTS potholes (
 """
 
 
+EXTRA_SCHEMA = """
+-- GPS track of each survey video (seconds from video start)
+CREATE TABLE IF NOT EXISTS video_gps (
+    video_id  INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    t_s       REAL NOT NULL,
+    latitude  REAL NOT NULL,
+    longitude REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_video_gps ON video_gps(video_id, t_s);
+
+-- Citizen complaint <-> AI-detected pothole links
+CREATE TABLE IF NOT EXISTS complaint_pothole_links (
+    complaint_id TEXT NOT NULL,
+    pothole_id   TEXT NOT NULL,
+    distance_m   REAL,
+    linked_at    TEXT NOT NULL,
+    PRIMARY KEY (complaint_id, pothole_id)
+);
+
+-- Before/after re-inspection results
+CREATE TABLE IF NOT EXISTS reinspections (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    before_video_id   INTEGER NOT NULL,
+    after_video_id    INTEGER NOT NULL,
+    pothole_id        TEXT NOT NULL,          -- pothole from the BEFORE drive
+    status            TEXT NOT NULL,          -- Repaired | Not repaired | Patched badly | Not inspected
+    matched_pothole_id TEXT,                  -- pothole found again in the AFTER drive
+    distance_m        REAL,
+    before_score      REAL,
+    after_score       REAL,
+    created_at        TEXT NOT NULL
+);
+"""
+
+
 @contextmanager
 def connect():
     conn = sqlite3.connect(config.DB_PATH)
@@ -66,9 +101,16 @@ def init_db():
         conn.executescript(SCHEMA)
         # Columns added after the first version: add them to older databases too.
         have = {r["name"] for r in conn.execute("PRAGMA table_info(videos)")}
-        for col, typ in (("sample_fps", "REAL"), ("conf_threshold", "REAL")):
+        for col, typ in (("sample_fps", "REAL"), ("conf_threshold", "REAL"),
+                         ("gps_source", "TEXT"), ("gps_offset_s", "REAL")):
             if col not in have:
                 conn.execute(f"ALTER TABLE videos ADD COLUMN {col} {typ}")
+        have = {r["name"] for r in conn.execute("PRAGMA table_info(potholes)")}
+        for col, typ in (("latitude", "REAL"), ("longitude", "REAL"),
+                         ("authority", "TEXT"), ("authority_reason", "TEXT")):
+            if col not in have:
+                conn.execute(f"ALTER TABLE potholes ADD COLUMN {col} {typ}")
+        conn.executescript(EXTRA_SCHEMA)
 
 
 def now() -> str:

@@ -1,0 +1,31 @@
+{
+  "_note": "SAMPLE routing rules for demonstration. The corridor lines and the city boundary below are rough approximations drawn by hand, NOT official data. Replace them with official GeoJSON from NHAI / PWD / BBMP before using the routing results in the paper.",
+  "corridors": [
+    {
+      "authority": "NHAI",
+      "name": "NH-44 (Bellary Road towards airport) - approximate",
+      "buffer_m": 40,
+      "polyline": [[13.0040, 77.5800], [13.0350, 77.5890], [13.0700, 77.5960], [13.1000, 77.5970], [13.1350, 77.6050]]
+    },
+    {
+      "authority": "NHAI",
+      "name": "NH-48 (Tumakuru Road) - approximate",
+      "buffer_m": 40,
+      "polyline": [[12.9950, 77.5530], [13.0200, 77.5350], [13.0400, 77.5150], [13.0600, 77.4900]]
+    },
+    {
+      "authority": "PWD",
+      "name": "SH-17 (Mysuru Road) - approximate",
+      "buffer_m": 35,
+      "polyline": [[12.9580, 77.5600], [12.9450, 77.5300], [12.9300, 77.5000], [12.9100, 77.4700]]
+    }
+  ],
+  "zones": [
+    {
+      "authority": "BBMP",
+      "name": "Bengaluru city limits - rough bounding polygon",
+      "polygon": [[13.140, 77.460], [13.140, 77.780], [12.830, 77.780], [12.830, 77.460]]
+    }
+  ],
+  "default": "PWD"
+}

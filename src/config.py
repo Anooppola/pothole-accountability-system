@@ -66,3 +66,9 @@ def telegram_configured() -> bool:
         TELEGRAM_BOT_TOKEN not in TELEGRAM_PLACEHOLDERS
         and TELEGRAM_CHAT_ID not in TELEGRAM_PLACEHOLDERS
     )
+
+# ---------- GPS / complaints / re-inspection ----------
+COMPLAINT_MATCH_M = 15.0         # complaint linked to a pothole within this distance
+REINSPECT_MATCH_M = 10.0         # same pothole in the before and after drive if within this distance
+REINSPECT_COVERAGE_M = 25.0      # the after drive must pass this close for a verdict
+REINSPECT_NOT_REPAIRED_RATIO = 0.75  # after-score >= 75% of before-score -> "Not repaired"
