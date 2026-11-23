@@ -36,3 +36,6 @@ web/dist/
 
 # Evaluation outputs
 results/
+
+# Training runs
+runs/

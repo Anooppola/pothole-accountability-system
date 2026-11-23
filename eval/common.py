@@ -7,7 +7,7 @@ import json
 import time
 from pathlib import Path
 
-from src import config, detector, severity, video
+from src import config, detector, ground, severity, video
 from src.tracker import PotholeTracker
 
 VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv"}
@@ -64,7 +64,8 @@ def run_tracks(video_path, sample_fps: float = None, conf: float = None) -> dict
         r = severity.assess(t.best_frame, b.mask, b.area_ratio, b.centroid, t.hits)
         out.append({"first_s": round(t.start, 2), "last_s": round(t.end, 2), "best_time_s": round(b.time_s, 2),
                     "hits": t.hits, "max_conf": round(t.max_conf, 3), "score": r.score,
-                    "severity": r.severity, "priority": r.priority,
+                    "severity": r.severity, "priority": r.priority, "area_m2": ground.mask_area_m2(b.mask),
+                    "components": severity.components(r),
                     "cx": round(b.centroid[0], 3), "cy": round(b.centroid[1], 3)})
     timing["severity_s"] = time.perf_counter() - t1
     timing["total_s"] = time.perf_counter() - start

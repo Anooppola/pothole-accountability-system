@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from src import complaints, config, db, matching, reinspect
+from src import complaints, config, db, matching, privacy, reinspect
 from src.geotag import geotag_video
 
 from . import auth
@@ -198,6 +198,8 @@ def create_complaint(photo: UploadFile = File(...), latitude: float = Form(...),
         raise HTTPException(400, "Severity must be Minor, Moderate or Critical")
     is_video = Path(photo.filename or "").suffix.lower() in VIDEO_EXT
     path = save_upload(photo, IMAGE_EXT | VIDEO_EXT, "complaint")
+    if not is_video:
+        privacy.anonymize_file(config.ROOT / path)
     res = complaints.register_complaint(user["name"], user["phone"], latitude, longitude, severity,
                                         "video" if is_video else "photo", path, location_label or None)
     with db.connect() as conn:
@@ -302,6 +304,7 @@ def report_repair(cid: str, after_photo: UploadFile = File(...), description: st
                 raise HTTPException(403, "This job is not assigned to you")
     ev = complaints.get_evidence(cid)
     after = save_upload(after_photo, IMAGE_EXT, f"repair_{cid}")
+    privacy.anonymize_file(config.ROOT / after)
     complaints.add_repair(cid, user["employee_id"], ev[0]["file_path"] if ev else "", after, description)
     complaints.update_status(cid, "Resolved", user["employee_id"],
                              "Repair reported. Waiting for citizen confirmation and AI re-inspection.")

@@ -107,7 +107,8 @@ def init_db():
                 conn.execute(f"ALTER TABLE videos ADD COLUMN {col} {typ}")
         have = {r["name"] for r in conn.execute("PRAGMA table_info(potholes)")}
         for col, typ in (("latitude", "REAL"), ("longitude", "REAL"),
-                         ("authority", "TEXT"), ("authority_reason", "TEXT")):
+                         ("authority", "TEXT"), ("authority_reason", "TEXT"),
+                         ("area_m2", "REAL")):
             if col not in have:
                 conn.execute(f"ALTER TABLE potholes ADD COLUMN {col} {typ}")
         conn.executescript(EXTRA_SCHEMA)

@@ -134,6 +134,11 @@ Add a real staff account with `python -m api.seed EMP_ID "Name" engineer --ward 
 | Citizen complaint ↔ AI detection matching | `src/matching.py` | automatic, within 15 m (`COMPLAINT_MATCH_M`) |
 | Before/after re-inspection | `src/reinspect.py` | `python -m src.reinspect BEFORE_VIDEO_ID AFTER_VIDEO_ID`, or the Re-inspection page. Each pothole becomes Repaired / Not repaired / Patched badly / Not inspected, and failed repairs reopen the linked complaint |
 | Evaluation, ablation, tracker comparison, speed | `eval/` | see [eval/README.md](eval/README.md). These need your labelled videos |
+| Approximate size in m² (bird's-eye correction) | `src/ground.py`, `scripts/calibrate_camera.py` | automatic for every pothole (`area_m2`). Calibrate camera height and tilt once per phone mounting |
+| Face and number-plate blurring | `src/privacy.py` | automatic on evidence images and citizen photos (`PRIVACY_BLUR=1`). The OpenCV detectors can miss small or night-time faces |
+| Severity weight calibration | `eval/calibrate_severity.py` | `python -m eval.calibrate_severity --gt data/eval/gt --predictions results/predictions.json --write` |
+| Fine-tune your own model | `scripts/finetune.py`, [docs/FINETUNE.md](docs/FINETUNE.md) | `python scripts/finetune.py --data data/train/data.yaml --epochs 80 --device 0` |
+| Reproducibility | `requirements-lock.txt`, `Dockerfile` | `docker build -t roadwatch . && docker run -p 8000:8000 roadwatch` |
 
 ## Tests
 

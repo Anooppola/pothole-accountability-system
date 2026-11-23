@@ -24,7 +24,7 @@ export default function Review() {
           {p.image_url ? <a href={mediaSrc(p.image_url)} target="_blank" rel="noreferrer"><img className="photo" alt={p.id} src={mediaSrc(p.crop_url || p.image_url)} /></a> : <div className="photo" />}
           <div className="spread"><b style={{ fontSize: 14 }}>{p.id}</b><div className="row" style={{ gap: 6 }}><Sev level={p.severity} /><Prio priority={p.priority} /></div></div>
           <div className="muted" style={{ fontSize: 12 }}>
-            {t("confidence")} {Math.round((p.confidence || 0) * 100)}% · {p.frames_seen} {t("frames")}{p.in_path ? ` · ${t("inPath")}` : ""} · score {p.score}
+            {t("confidence")} {Math.round((p.confidence || 0) * 100)}% · {p.frames_seen} {t("frames")}{p.in_path ? ` · ${t("inPath")}` : ""} · score {p.score}{p.area_m2 ? ` · ≈${p.area_m2} m²` : ""}
             <br />{t("authority")}: {p.authority || "—"}{p.citizen_reports ? ` · ${p.citizen_reports} ${t("reports")}` : ""}
           </div>
           <RepairChip status={p.repair_status} />

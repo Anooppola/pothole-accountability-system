@@ -52,7 +52,7 @@ export default function Dashboard() {
               <Prio priority={p.priority} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 600 }}>{p.id}</div>
-                <div className="muted" style={{ fontSize: 12 }}>{t(p.severity)} · {p.authority || "—"}{p.citizen_reports ? ` · ${p.citizen_reports} ${t("reports")}` : ""}</div>
+                <div className="muted" style={{ fontSize: 12 }}>{t(p.severity)}{p.area_m2 ? ` · ≈${p.area_m2} m²` : ""} · {p.authority || "—"}{p.citizen_reports ? ` · ${p.citizen_reports} ${t("reports")}` : ""}</div>
               </div>
               <Sev level={p.severity} />
             </div>

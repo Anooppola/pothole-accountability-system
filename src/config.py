@@ -72,3 +72,21 @@ COMPLAINT_MATCH_M = 15.0         # complaint linked to a pothole within this dis
 REINSPECT_MATCH_M = 10.0         # same pothole in the before and after drive if within this distance
 REINSPECT_COVERAGE_M = 25.0      # the after drive must pass this close for a verdict
 REINSPECT_NOT_REPAIRED_RATIO = 0.75  # after-score >= 75% of before-score -> "Not repaired"
+
+# ---------- Bird's-eye size estimate (src/ground.py) ----------
+# Defaults for a phone on a car dashboard / windscreen. Calibrate with scripts/calibrate_camera.py.
+CAMERA_HEIGHT_M = float(os.getenv("CAMERA_HEIGHT_M", 1.3))   # lens height above the road
+CAMERA_PITCH_DEG = float(os.getenv("CAMERA_PITCH_DEG", 10))  # downward tilt of the camera
+CAMERA_HFOV_DEG = float(os.getenv("CAMERA_HFOV_DEG", 70))    # horizontal field of view (phone main camera ~ 65-75)
+GROUND_MAX_DIST_M = 25.0  # potholes farther than this give no area (estimate too unreliable)
+
+# ---------- Privacy (src/privacy.py) ----------
+PRIVACY_BLUR = os.getenv("PRIVACY_BLUR", "1") == "1"   # blur faces and number plates in saved images
+
+# ---------- Calibrated severity (written by eval/calibrate_severity.py) ----------
+SEVERITY_CALIBRATION_FILE = ROOT / "config" / "severity_calibrated.json"
+if SEVERITY_CALIBRATION_FILE.exists():
+    import json as _json
+    _cal = _json.loads(SEVERITY_CALIBRATION_FILE.read_text())
+    SEVERITY_WEIGHTS = _cal["weights"]
+    SEVERITY_LEVELS = [(_cal["thresholds"][0], "Minor"), (_cal["thresholds"][1], "Moderate"), (1.01, "Critical")]
