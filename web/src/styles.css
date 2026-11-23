@@ -148,3 +148,31 @@ td { padding: 10px; border-bottom: 1px solid #F1F5F9; vertical-align: top; }
   .side .who { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 8px; }
   .main { padding: 16px; }
 }
+
+/* ---------- Full-screen layouts on laptops / desktops ---------- */
+.cards-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+
+@media (min-width: 900px) {
+  /* Login: navy hero on the left, sign-in card on the right, full height */
+  .login { max-width: none; margin: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(420px, 1fr);
+    grid-template-rows: 1fr auto; min-height: 100vh; }
+  .login-hero { grid-row: 1 / span 2; justify-content: center; padding: 64px clamp(40px, 6vw, 96px); gap: 20px; }
+  .login-hero .title { font-size: clamp(34px, 3.4vw, 48px); }
+  .login-hero .sub { font-size: 17px; }
+  .login-card { margin: 0; align-self: center; justify-self: center; width: min(440px, 88%); padding: 28px; }
+  .foot { grid-column: 2; }
+
+  /* Citizen pages: use the full width instead of a phone-sized column */
+  .mobile { max-width: none; }
+  .topbar { padding: 20px max(32px, calc((100vw - 1100px) / 2)); }
+  .mobile-body { width: 100%; max-width: 1100px; margin: 0 auto; padding: 32px 32px 110px; }
+  .cards-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  .bottom-nav { max-width: none; left: 0; transform: none; padding-left: max(32px, calc((100vw - 1100px) / 2)); padding-right: max(32px, calc((100vw - 1100px) / 2)); }
+  .narrow { max-width: 680px; width: 100%; }
+
+  /* Staff: sidebar stays full height, content fills the rest of the screen */
+  .staff { flex-wrap: nowrap; }
+  .side { flex: 0 0 240px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  .main { flex: 1 1 auto; }
+  .map { height: calc(100vh - 330px); min-height: 420px; }
+}

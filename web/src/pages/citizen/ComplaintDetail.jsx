@@ -24,7 +24,7 @@ export default function ComplaintDetail() {
       <Link to="/c" className="btn secondary small" style={{ alignSelf: "flex-start" }}><Icon.back width="16" height="16" />{t("back")}</Link>
       {err && <div className="error">{err}</div>}
       {!c && !err && <div className="muted">{t("loading")}</div>}
-      {c && (<>
+      {c && (<div className="stack narrow">
         <div className="card stack">
           <div className="spread"><b>{c.complaint_id}</b><Sev level={c.severity} /></div>
           <div className="muted">{c.location_label || `${c.latitude?.toFixed(5)}, ${c.longitude?.toFixed(5)}`}</div>
@@ -61,7 +61,7 @@ export default function ComplaintDetail() {
             ))}
           </div>
         </div>
-      </>)}
+      </div>)}
     </CitizenShell>
   );
 }

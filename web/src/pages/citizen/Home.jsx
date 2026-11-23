@@ -41,6 +41,7 @@ export default function CitizenHome() {
       <div style={{ fontSize: 16, fontWeight: 700 }}>{t("myComplaints")}</div>
       {err && <div className="error">{err}</div>}
       {list && list.length === 0 && <div className="card muted">{t("noComplaints")}</div>}
+      <div className="cards-grid">
       {list?.map((c) => (
         <Link key={c.complaint_id} to={`/c/complaint/${c.complaint_id}`} className="card complaint-card">
           <div className="spread"><span className="muted" style={{ fontWeight: 600 }}>{c.complaint_id}</span><Sev level={c.severity} /></div>
@@ -49,6 +50,7 @@ export default function CitizenHome() {
           <Progress step={c.step} />
         </Link>
       ))}
+      </div>
     </CitizenShell>
   );
 }

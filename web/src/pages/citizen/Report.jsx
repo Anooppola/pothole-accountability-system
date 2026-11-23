@@ -56,7 +56,7 @@ export default function Report() {
     <CitizenShell>
       <button className="btn secondary small" style={{ alignSelf: "flex-start" }} onClick={() => nav(-1)}><Icon.back width="16" height="16" />{t("back")}</button>
       <h1 style={{ fontSize: 22 }}>{t("reportPothole")}</h1>
-      <form className="stack" onSubmit={submit}>
+      <form className="stack narrow" onSubmit={submit}>
         <div className="field">
           <label htmlFor="photo">{t("photo")}</label>
           <input id="photo" className="input" style={{ paddingTop: 10 }} type="file" accept="image/*,video/*" capture="environment" onChange={pick} required />
