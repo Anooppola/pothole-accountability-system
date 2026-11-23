@@ -1,0 +1,9 @@
+{
+  "video": "road1.mp4",
+  "annotator_note": "One entry per PHYSICAL pothole. first_s/last_s = seconds when it is visible in the video.",
+  "potholes": [
+    {"id": "G1", "first_s": 3.0, "last_s": 5.5, "x": 0.45, "raters": ["Moderate", "Moderate", "Critical"]},
+    {"id": "G2", "first_s": 4.0, "last_s": 6.0, "x": 0.80, "raters": ["Minor", "Minor", "Minor"]},
+    {"id": "G3", "first_s": 11.0, "last_s": 13.5, "severity": "Critical"}
+  ]
+}

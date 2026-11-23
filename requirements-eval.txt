@@ -1,0 +1,3 @@
+# Extra packages for the evaluation scripts in eval/
+-r requirements.txt
+lap>=0.5.12        # assignment solver used by ByteTrack / BoT-SORT
