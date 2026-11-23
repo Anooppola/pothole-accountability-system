@@ -417,7 +417,10 @@ def reinspections(failed_only: bool = False, user: dict = Depends(staff)):
 # ---------- dashboard ----------
 @app.get("/api/dashboard")
 def dashboard(user: dict = Depends(staff)):
-    ps = [pothole_out(p) for p in db.list_potholes()]
+    with db.connect() as conn:  # potholes seen again in a re-inspection drive are the same physical pothole
+        resighted = {r["matched_pothole_id"] for r in conn.execute(
+            "SELECT matched_pothole_id FROM reinspections WHERE matched_pothole_id IS NOT NULL")}
+    ps = [pothole_out(p) for p in db.list_potholes() if p["id"] not in resighted]
     open_ps = [p for p in ps if p["review_status"] != "Rejected" and p["repair_status"] != "Repaired"]
     cs = complaints.list_complaints()
     prio = lambda p: (p["priority"] or "P9", -(p["score"] or 0), -p["citizen_reports"])

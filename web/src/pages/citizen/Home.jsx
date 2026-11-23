@@ -1,0 +1,54 @@
+import { Link, NavLink } from "react-router-dom";
+import { useAuth, useData } from "../../api.js";
+import { Icon, LangToggle, Progress, Sev } from "../../components/ui.jsx";
+import { useLang } from "../../i18n.jsx";
+import { useGps } from "./useGps.js";
+
+export function CitizenShell({ children }) {
+  const { t } = useLang();
+  const { user, logout } = useAuth();
+  return (
+    <div className="mobile">
+      <div className="topbar">
+        <div><div className="muted">{t("hello")}</div><div style={{ fontSize: 20, fontWeight: 700 }}>{user?.name}</div></div>
+        <LangToggle />
+      </div>
+      <div className="mobile-body">{children}</div>
+      <nav className="bottom-nav" aria-label="Main">
+        <NavLink to="/c" end className={({ isActive }) => (isActive ? "active" : "")}><Icon.home />{t("home")}</NavLink>
+        <NavLink to="/c/report" className={({ isActive }) => (isActive ? "active" : "")}><Icon.camera width="20" height="20" />{t("report")}</NavLink>
+        <button onClick={logout}><Icon.out />{t("signOut")}</button>
+      </nav>
+    </div>
+  );
+}
+
+export default function CitizenHome() {
+  const { t } = useLang();
+  const gps = useGps();
+  const [list, err] = useData("/api/my/complaints");
+  return (
+    <CitizenShell>
+      <Link to="/c/report" className="report-cta">
+        <div className="ico"><Icon.camera /></div>
+        <div><div style={{ fontSize: 17, fontWeight: 700 }}>{t("reportPothole")}</div>
+          <div style={{ fontSize: 13, color: "#C7D2FE" }}>{t("reportSub")}</div></div>
+      </Link>
+      <div className="gps">
+        <Icon.pin width="16" height="16" style={{ color: gps.pos ? "#15803D" : "#B54708" }} />
+        {gps.pos ? `${t("gpsOn")} · ${gps.pos.lat.toFixed(5)}, ${gps.pos.lon.toFixed(5)}` : gps.error ? t("gpsOff") : t("gpsWait")}
+      </div>
+      <div style={{ fontSize: 16, fontWeight: 700 }}>{t("myComplaints")}</div>
+      {err && <div className="error">{err}</div>}
+      {list && list.length === 0 && <div className="card muted">{t("noComplaints")}</div>}
+      {list?.map((c) => (
+        <Link key={c.complaint_id} to={`/c/complaint/${c.complaint_id}`} className="card complaint-card">
+          <div className="spread"><span className="muted" style={{ fontWeight: 600 }}>{c.complaint_id}</span><Sev level={c.severity} /></div>
+          <div style={{ fontSize: 15, fontWeight: 600 }}>{c.location_label || `${c.latitude?.toFixed(5)}, ${c.longitude?.toFixed(5)}`}</div>
+          {c.status === "Resolved" && <div className="notice" style={{ fontSize: 13 }}>{t("isFixed")}</div>}
+          <Progress step={c.step} />
+        </Link>
+      ))}
+    </CitizenShell>
+  );
+}

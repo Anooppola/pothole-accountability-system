@@ -105,6 +105,36 @@ Build a demo dashcam-style video from pothole photos:
 python scripts/make_demo_video.py path/to/pothole_photos demo_road.mp4
 ```
 
+## New web app (RoadWatch) – citizen and BBMP logins
+
+A FastAPI backend (`api/`) and a React web app (`web/`, Option A design, EN / ಕನ್ನಡ).
+
+```bash
+pip install -r requirements.txt
+python -m api.seed --demo          # creates demo staff accounts and prints their passwords
+cd web && npm install && npm run build && cd ..
+uvicorn api.main:app --port 8000   # open http://localhost:8000
+```
+
+| Who | Sign in with | Can do |
+| --- | --- | --- |
+| Citizen | mobile number + OTP. In demo mode (`DEMO_OTP=1`) the OTP is shown on screen and no SMS is sent | report a pothole with photo + phone GPS, follow the timeline, confirm or reopen a repair |
+| Ward engineer / Admin | employee ID + password | dashboard map, priority queue, upload survey videos (+ GPX), approve or reject AI detections, assign contractors, run re-inspection |
+| Contractor | employee ID + password | see assigned jobs, upload the after-repair photo |
+
+For development with live reload, run `npm run dev` in `web/` (opens :5173, forwards `/api` to :8000).
+Add a real staff account with `python -m api.seed EMP_ID "Name" engineer --ward "Ward 169"`.
+
+## New method features (for the MethodsX paper)
+
+| Feature | File | How to use |
+| --- | --- | --- |
+| GPS geotagging | `src/geo.py`, `src/geotag.py` | `python -m src.cli video.mp4 --gps track.gpx --gps-offset 0` (also `.csv` with `time_s,lat,lon`, or the location stamp inside phone videos) |
+| Authority routing (NHAI / PWD / BBMP) | `src/routing.py`, `config/authorities.json` | automatic after geotagging. **The boundaries in the JSON are rough samples.** Replace them with official data |
+| Citizen complaint ↔ AI detection matching | `src/matching.py` | automatic, within 15 m (`COMPLAINT_MATCH_M`) |
+| Before/after re-inspection | `src/reinspect.py` | `python -m src.reinspect BEFORE_VIDEO_ID AFTER_VIDEO_ID`, or the Re-inspection page. Each pothole becomes Repaired / Not repaired / Patched badly / Not inspected, and failed repairs reopen the linked complaint |
+| Evaluation, ablation, tracker comparison, speed | `eval/` | see [eval/README.md](eval/README.md). These need your labelled videos |
+
 ## Tests
 
 ```bash

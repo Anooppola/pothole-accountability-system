@@ -12,7 +12,16 @@ Branch: `methodsx-features` (local only, not pushed)
 - [x] 3. Tracker comparison (ByteTrack / BoT-SORT)
 
 ## Part 2 – UI (Option A design)
-- [ ] FastAPI backend + auth (citizen OTP, staff roles)
-- [ ] React frontend, EN / ಕನ್ನಡ
+- [x] FastAPI backend + auth (citizen OTP, staff roles) – `api/`
+- [x] React frontend, EN / ಕನ್ನಡ – `web/`
 
-Tests: 43 passing (`pytest -q`). Eval scripts smoke-tested on a 9 s demo video only — no real validation numbers yet (needs labelled data, see eval/README.md).
+Tests: 52 passing (`pytest -q`). Eval scripts smoke-tested on a 9 s demo video only — no real validation numbers yet (needs labelled data, see eval/README.md).
+
+End-to-end check done: demo video + GPX uploaded through the API -> 3 potholes geotagged and routed,
+citizen complaint linked, re-inspection run. Demo data is in data/potholes.db (delete the file to start clean).
+
+## Next (needs the team)
+- Record Bengaluru videos with a GPS logger; label them (eval/README.md); run eval scripts.
+- Replace config/authorities.json with official boundaries.
+- Have a native speaker check the Kannada strings in web/src/i18n.jsx.
+- Optional later: severity weight calibration, fine-tuning script, face/number-plate blurring, Dockerfile.

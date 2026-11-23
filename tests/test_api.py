@@ -140,3 +140,15 @@ def test_pothole_review(client):
     r = client.patch(f"/api/potholes/{pid}/review", headers=H(et), json={"status": "Rejected", "note": "shadow"})
     assert r.json()["review_status"] == "Rejected"
     assert client.get("/api/dashboard", headers=H(et)).json()["kpis"]["open_potholes"] == 0
+
+
+def test_dashboard_counts_resighted_pothole_once(client):
+    et = staff_token(client, "ENG-1", "engineer-pass")
+    v1, v2 = db.create_video("a.mp4", "a.mp4"), db.create_video("b.mp4", "b.mp4")
+    p1 = db.insert_pothole({"video_id": v1, "score": 0.7, "severity": "Critical", "priority": "P1 Urgent"})
+    p2 = db.insert_pothole({"video_id": v2, "score": 0.7, "severity": "Critical", "priority": "P1 Urgent"})
+    with db.connect() as conn:
+        conn.execute("INSERT INTO reinspections (before_video_id, after_video_id, pothole_id, status, matched_pothole_id, created_at) "
+                     "VALUES (?, ?, ?, 'Not repaired', ?, ?)", (v1, v2, p1, p2, db.now()))
+    k = client.get("/api/dashboard", headers=H(et)).json()["kpis"]
+    assert k["open_potholes"] == 1 and k["failed_repairs"] == 1
