@@ -106,6 +106,7 @@ function StaffLogin() {
       </div>
       {err && <div className="error" role="alert">{err}</div>}
       <button className="btn block" disabled={busy}>{t("signIn")}</button>
+      <div className="muted">{t("staffNote")}</div>
     </form>
   );
 }
