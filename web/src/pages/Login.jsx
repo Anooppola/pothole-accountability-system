@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, useAuth } from "../api.js";
+import PasswordInput from "../components/PasswordInput.jsx";
 import { LangToggle, Logo } from "../components/ui.jsx";
 import { useLang } from "../i18n.jsx";
 
@@ -101,7 +102,7 @@ function StaffLogin() {
       </div>
       <div className="field">
         <label htmlFor="pw">{t("password")}</label>
-        <input id="pw" className="input" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required />
+        <PasswordInput id="pw" value={pw} onChange={(e) => setPw(e.target.value)} required />
       </div>
       {err && <div className="error" role="alert">{err}</div>}
       <button className="btn block" disabled={busy}>{t("signIn")}</button>

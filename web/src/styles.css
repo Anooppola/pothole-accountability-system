@@ -197,3 +197,13 @@ td { padding: 10px; border-bottom: 1px solid #F1F5F9; vertical-align: top; }
 .section-title { font-size: 15px; font-weight: 700; }
 .kv { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #F1F5F9; font-size: 14px; }
 .kv:first-of-type { border-top: 0; }
+
+/* Password with show/hide eye */
+.pw-wrap { position: relative; }
+.pw-wrap .input { padding-right: 52px; }
+.pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; height: 40px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.pw-eye:hover { background: var(--bg); color: var(--navy); }
+.pw-eye:focus-visible { outline: 3px solid #93C5FD; }
+/* hide the browser's own reveal button (Edge) so there is only one eye */
+input[type="password"]::-ms-reveal, input[type="password"]::-ms-clear { display: none; }
