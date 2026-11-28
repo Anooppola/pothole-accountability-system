@@ -7,6 +7,7 @@ development run `npm run dev` in web/ (it proxies /api to this server).
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote
@@ -20,7 +21,7 @@ from src import complaints, config, db, matching, privacy, reinspect
 from src.geo import media_location
 from src.geotag import geotag_video
 
-from . import auth
+from . import auth, workflow
 
 
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
@@ -201,7 +202,7 @@ CITIZEN_STEP = {"Registered": 1, "Under Review": 1, "Duplicate": 1, "Assigned": 
                 "In Repair": 2, "Pending Review": 3, "Resolved": 3, "Closed": 4}
 
 
-def complaint_detail(c: dict, with_history: bool = True) -> dict:
+def complaint_detail(c: dict, with_history: bool = True, viewer: dict = None) -> dict:
     cid = c["complaint_id"]
     out = dict(c)
     out["step"] = CITIZEN_STEP.get(c["status"], 1)
@@ -212,6 +213,11 @@ def complaint_detail(c: dict, with_history: bool = True) -> dict:
         a = conn.execute("SELECT a.*, u.name AS contractor_name FROM complaint_assignments a "
                          "JOIN users u ON u.id = a.contractor_id WHERE complaint_id = ?", (cid,)).fetchone()
     out["assignment"] = dict(a) if a else None
+    out["overdue"] = bool(a and a["due_date"] and c["status"] in ("Assigned", "In Repair", "Reopened")
+                          and a["due_date"] < date.today().isoformat())
+    if viewer is not None and viewer["role"] != "citizen":
+        out["actions"] = workflow.allowed_actions(c["status"], viewer["role"], a is not None,
+                                                  bool(a and a["contractor_id"] == viewer["id"]))
     if with_history:
         out["history"] = complaints.list_status_history(cid)
     return out
@@ -266,7 +272,11 @@ def get_complaint(cid: str, user: dict = Depends(current_user)):
             if not conn.execute("SELECT 1 FROM complaint_followers WHERE complaint_id = ? AND user_id = ?",
                                 (cid, user["id"])).fetchone():
                 raise HTTPException(403, "Not your complaint")
-    return complaint_detail(c)
+    elif user["role"] == "contractor":
+        a = _assignment(cid)
+        if not a or a["contractor_id"] != user["id"]:
+            raise HTTPException(403, "This job is not assigned to you")
+    return complaint_detail(c, viewer=user)
 
 
 class Feedback(BaseModel):
@@ -276,12 +286,12 @@ class Feedback(BaseModel):
 
 @app.post("/api/complaints/{cid}/feedback")
 def feedback(cid: str, body: Feedback, user: dict = Depends(citizen_only)):
-    get_complaint(cid, user)  # access check
+    current = get_complaint(cid, user)  # access check
+    if current["status"] != "Resolved":
+        raise HTTPException(409, "You can confirm the repair only after it is reported as done")
     if body.fixed:
         complaints.submit_feedback(cid, user["name"], "Problem solved", body.reason)
-        c = complaints.get_complaint(cid)
-        if c["status"] in ("Resolved", "In Repair", "Pending Review"):
-            complaints.update_status(cid, "Closed", user["name"], "Citizen confirmed the repair.")
+        complaints.update_status(cid, "Closed", user["name"], "Citizen confirmed the repair.")
     else:
         complaints.submit_feedback(cid, user["name"], "Problem not solved", body.reason)
     return complaint_detail(complaints.get_complaint(cid))
@@ -297,21 +307,51 @@ def all_complaints(status: str = "", user: dict = Depends(any_staff)):
         rows = [r for r in rows if r["complaint_id"] in mine]
     if status:
         rows = [r for r in rows if r["status"] == status]
-    return [complaint_detail(r, with_history=False) for r in rows]
+    return [complaint_detail(r, with_history=False, viewer=user) for r in rows]
 
 
-class StatusUpdate(BaseModel):
-    status: str
+class ActionBody(BaseModel):
+    action: str
     notes: str = ""
 
 
-@app.patch("/api/complaints/{cid}/status")
-def set_status(cid: str, body: StatusUpdate, user: dict = Depends(staff)):
-    allowed = ("Registered", "Under Review", "Assigned", "In Repair", "Resolved", "Reopened", "Closed", "Duplicate")
-    if body.status not in allowed:
-        raise HTTPException(400, f"Status must be one of {allowed}")
-    complaints.update_status(cid, body.status, user["employee_id"], body.notes)
-    return complaint_detail(complaints.get_complaint(cid))
+def _assignment(cid: str):
+    with db.connect() as conn:
+        r = conn.execute("SELECT * FROM complaint_assignments WHERE complaint_id = ?", (cid,)).fetchone()
+    return dict(r) if r else None
+
+
+def _check(cid: str, action: str, user: dict, notes: str = "") -> tuple:
+    c = complaints.get_complaint(cid)
+    if c is None:
+        raise HTTPException(404, "Complaint not found")
+    a = _assignment(cid)
+    try:
+        to = workflow.check(action, c["status"], user["role"], a is not None,
+                            bool(a and a["contractor_id"] == user["id"]), notes)
+    except workflow.WorkflowError as e:
+        msg = str(e)
+        code = 409 if msg.startswith("Cannot") else 403 if ("not allowed" in msg or "not assigned" in msg) else 400
+        raise HTTPException(code, msg)
+    return c, to
+
+
+ACTION_NOTES = {"review": "Marked under review", "duplicate": "Marked as duplicate", "reject": "Rejected",
+                "start": "Repair work started", "verify": "Repair verified by BBMP – complaint closed",
+                "reopen": "Reopened by BBMP", "restore": "Not a duplicate – restored"}
+
+
+@app.post("/api/complaints/{cid}/action")
+def complaint_action(cid: str, body: ActionBody, user: dict = Depends(any_staff)):
+    if body.action in workflow.SPECIAL:
+        raise HTTPException(400, f"Use the {body.action} form for this step")
+    c, to = _check(cid, body.action, user, body.notes)
+    note = ACTION_NOTES[body.action] + (f": {body.notes.strip()}" if body.notes.strip() else "")
+    complaints.update_status(cid, to, user["employee_id"], note)
+    if body.action == "reopen":
+        with db.connect() as conn:
+            conn.execute("UPDATE complaints SET reopened_count = reopened_count + 1 WHERE complaint_id = ?", (cid,))
+    return complaint_detail(complaints.get_complaint(cid), viewer=user)
 
 
 class Assign(BaseModel):
@@ -321,32 +361,42 @@ class Assign(BaseModel):
 
 @app.post("/api/complaints/{cid}/assign")
 def assign(cid: str, body: Assign, user: dict = Depends(staff)):
+    current = complaints.get_complaint(cid)
+    if current is None:
+        raise HTTPException(404, "Complaint not found")
+    action = "reassign" if current["status"] in ("Assigned", "In Repair") else "assign"
+    _check(cid, action, user)
     c = auth.get_user(body.contractor_id)
-    if not c or c["role"] != "contractor":
+    if not c or c["role"] != "contractor" or not c["active"]:
         raise HTTPException(400, "Choose a contractor")
+    due = (body.due_date or "").strip()
+    if due:
+        try:
+            if date.fromisoformat(due) < date.today():
+                raise HTTPException(400, "Due date cannot be in the past")
+        except ValueError:
+            raise HTTPException(400, "Due date must be a date (YYYY-MM-DD)")
     with db.connect() as conn:
         conn.execute("INSERT OR REPLACE INTO complaint_assignments (complaint_id, contractor_id, assigned_by, due_date, assigned_at) "
-                     "VALUES (?, ?, ?, ?, ?)", (cid, body.contractor_id, user["id"], body.due_date or None, db.now()))
-    complaints.update_status(cid, "Assigned", user["employee_id"], f"Assigned to {c['name']}"
-                             + (f", due {body.due_date}" if body.due_date else ""))
-    return complaint_detail(complaints.get_complaint(cid))
+                     "VALUES (?, ?, ?, ?, ?)", (cid, body.contractor_id, user["id"], due or None, db.now()))
+    verb = "Reassigned" if action == "reassign" else "Assigned"
+    complaints.update_status(cid, "Assigned", user["employee_id"], f"{verb} to {c['name']}" + (f", due {due}" if due else ""))
+    return complaint_detail(complaints.get_complaint(cid), viewer=user)
 
 
 @app.post("/api/complaints/{cid}/repair")
 def report_repair(cid: str, after_photo: UploadFile = File(...), description: str = Form(...),
-                  user: dict = Depends(require("contractor", "engineer", "admin"))):
-    if user["role"] == "contractor":
-        with db.connect() as conn:
-            if not conn.execute("SELECT 1 FROM complaint_assignments WHERE complaint_id = ? AND contractor_id = ?",
-                                (cid, user["id"])).fetchone():
-                raise HTTPException(403, "This job is not assigned to you")
+                  user: dict = Depends(any_staff)):
+    if not description.strip():
+        raise HTTPException(400, "Describe what was done")
+    _check(cid, "repair", user)
     ev = complaints.get_evidence(cid)
     after = save_upload(after_photo, IMAGE_EXT, f"repair_{cid}")
     privacy.anonymize_file(config.ROOT / after)
-    complaints.add_repair(cid, user["employee_id"], ev[0]["file_path"] if ev else "", after, description)
+    complaints.add_repair(cid, user["employee_id"], ev[0]["file_path"] if ev else "", after, description.strip())
     complaints.update_status(cid, "Resolved", user["employee_id"],
-                             "Repair reported. Waiting for citizen confirmation and AI re-inspection.")
-    return complaint_detail(complaints.get_complaint(cid))
+                             "Repair reported. Waiting for citizen confirmation and BBMP verification.")
+    return complaint_detail(complaints.get_complaint(cid), viewer=user)
 
 
 @app.get("/api/staff")

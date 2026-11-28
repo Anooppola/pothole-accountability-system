@@ -207,3 +207,24 @@ td { padding: 10px; border-bottom: 1px solid #F1F5F9; vertical-align: top; }
 .pw-eye:focus-visible { outline: 3px solid #93C5FD; }
 /* hide the browser's own reveal button (Edge) so there is only one eye */
 input[type="password"]::-ms-reveal, input[type="password"]::-ms-clear { display: none; }
+
+/* ---------- Complaints work page ---------- */
+.status-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.status-tabs button { height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: #fff;
+  color: var(--text-2); font-weight: 600; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.status-tabs button[aria-selected="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.status-tabs .count { background: #EEF2F7; color: var(--text-2); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+.status-tabs button[aria-selected="true"] .count { background: rgba(255,255,255,.2); color: #fff; }
+.work-area { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.work-area.has-panel { grid-template-columns: minmax(0, 1fr) minmax(360px, 460px); }
+table.clickable tbody tr { cursor: pointer; }
+table.clickable tbody tr:hover { background: #F8FAFC; }
+table.clickable tbody tr.sel { background: #EEF2FF; box-shadow: inset 3px 0 0 var(--blue); }
+table.clickable tbody tr:focus-visible { outline: 3px solid #93C5FD; outline-offset: -3px; }
+.panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
+.next-step { background: #F8FAFF; border: 1px solid #DBE4FF; border-radius: 12px; padding: 14px; }
+.evidence { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.evidence figure { margin: 0; }
+.evidence img, .evidence video { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 8px; background: #0F172A; display: block; }
+.evidence figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; }
+@media (max-width: 1100px) { .work-area.has-panel { grid-template-columns: minmax(0, 1fr); } .panel { position: static; max-height: none; } }

@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
 # ---------- Paths ----------
-DATA_DIR = ROOT / "data"
+DATA_DIR = Path(os.getenv("POTHOLE_DATA_DIR", ROOT / "data"))   # override for tests / demos
 UPLOAD_DIR = DATA_DIR / "uploads"
 EVIDENCE_DIR = DATA_DIR / "evidence"
 DB_PATH = DATA_DIR / "potholes.db"

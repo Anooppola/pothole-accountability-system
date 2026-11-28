@@ -99,7 +99,7 @@ def test_full_complaint_flow(client):
 
     # engineer assigns a contractor; only that contractor can report the repair
     ctr = [s for s in client.get("/api/staff?role=contractor", headers=H(et)).json() if s["employee_id"] == "CTR-1"][0]
-    r = client.post(f"/api/complaints/{cid}/assign", headers=H(et), json={"contractor_id": ctr["id"], "due_date": "2026-11-30"})
+    r = client.post(f"/api/complaints/{cid}/assign", headers=H(et), json={"contractor_id": ctr["id"], "due_date": "2099-11-30"})
     assert r.json()["status"] == "Assigned"
     assert [c["complaint_id"] for c in client.get("/api/complaints", headers=H(xt)).json()] == [cid]
     assert client.get("/api/complaints", headers=H(other)).json() == []
@@ -113,7 +113,9 @@ def test_full_complaint_flow(client):
     # citizen says it is NOT fixed -> reopened; then fixed -> closed
     r = client.post(f"/api/complaints/{cid}/feedback", headers=H(ct), json={"fixed": False, "reason": "still there"})
     assert r.json()["status"] == "Reopened"
-    client.patch(f"/api/complaints/{cid}/status", headers=H(et), json={"status": "Resolved"})
+    files = {"after_photo": ("a2.jpg", io.BytesIO(JPG), "image/jpeg")}
+    assert client.post(f"/api/complaints/{cid}/repair", headers=H(xt), files=files,
+                       data={"description": "Re-done properly"}).json()["status"] == "Resolved"
     r = client.post(f"/api/complaints/{cid}/feedback", headers=H(ct), json={"fixed": True})
     assert r.json()["status"] == "Closed" and r.json()["step"] == 4
 

@@ -223,7 +223,7 @@ def update_status(complaint_id: str, new_status: str, changed_by: str = "system"
 
 def add_repair(complaint_id: str, staff_id: str, before_photo_path: str, after_photo_path: str, repair_description: str):
     with connect() as conn:
-        row = conn.execute("SELECT complaint_id FROM complaints WHERE complaint_id = ?", (complaint_id,)).fetchone()
+        row = conn.execute("SELECT status FROM complaints WHERE complaint_id = ?", (complaint_id,)).fetchone()
         if row is None:
             raise ValueError(f"Complaint {complaint_id} not found")
         conn.execute(
@@ -234,7 +234,8 @@ def add_repair(complaint_id: str, staff_id: str, before_photo_path: str, after_p
             "UPDATE complaints SET status = 'In Repair', updated_at = ? WHERE complaint_id = ?",
             (now(), complaint_id),
         )
-        _write_status_history(conn, complaint_id, "Registered", "In Repair", staff_id, "Repair work started.")
+        if row["status"] != "In Repair":
+            _write_status_history(conn, complaint_id, row["status"], "In Repair", staff_id, "Repair work started.")
         return conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
 
 
