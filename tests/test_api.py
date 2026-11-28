@@ -195,3 +195,37 @@ def test_complaint_bad_coordinates(client):
     r = client.post("/api/complaints", headers=H(ct), files={"photo": ("p.jpg", io.BytesIO(JPG), "image/jpeg")},
                     data={"latitude": "123", "longitude": "77.5"})
     assert r.status_code == 400
+
+
+def test_edit_profile(client):
+    ct = citizen_token(client, name="asdf")
+    r = client.patch("/api/me", headers=H(ct), json={"name": "Priya Sharma", "email": "priya@example.com", "area": "Jayanagar"})
+    assert r.status_code == 200
+    me = client.get("/api/me", headers=H(ct)).json()
+    assert (me["name"], me["email"], me["area"]) == ("Priya Sharma", "priya@example.com", "Jayanagar")
+    assert client.patch("/api/me", headers=H(ct), json={"name": "A"}).status_code == 400
+    assert client.patch("/api/me", headers=H(ct), json={"email": "not-an-email"}).status_code == 400
+    assert client.patch("/api/me", headers=H(ct), json={"email": ""}).json()["email"] is None   # clearing is allowed
+
+
+def test_change_phone_with_otp(client):
+    ct = citizen_token(client, phone="9876543210")
+    citizen_token(client, phone="9123456780", name="Other")
+    assert client.post("/api/me/phone/request", headers=H(ct), json={"phone": "9123456780"}).status_code == 400  # taken
+    assert client.post("/api/me/phone/request", headers=H(ct), json={"phone": "9876543210"}).status_code == 400  # same
+    code = client.post("/api/me/phone/request", headers=H(ct), json={"phone": "9988776655"}).json()["demo_otp"]
+    assert client.post("/api/me/phone/verify", headers=H(ct), json={"phone": "9988776655", "otp": "000000x"}).status_code == 400
+    r = client.post("/api/me/phone/verify", headers=H(ct), json={"phone": "9988776655", "otp": code})
+    assert r.status_code == 200 and r.json()["phone"] == "9988776655"
+    # the new number now signs in to the same account
+    code = client.post("/api/auth/otp/request", json={"phone": "9988776655"}).json()["demo_otp"]
+    again = client.post("/api/auth/otp/verify", json={"phone": "9988776655", "otp": code}).json()
+    assert again["user"]["id"] == client.get("/api/me", headers=H(ct)).json()["id"]
+
+
+def test_wrong_otp_attempts_are_limited(client):
+    client.post("/api/auth/otp/request", json={"phone": "9876543210"})
+    for _ in range(5):
+        client.post("/api/auth/otp/verify", json={"phone": "9876543210", "otp": "000000x"})
+    r = client.post("/api/auth/otp/verify", json={"phone": "9876543210", "otp": "000000x"})
+    assert "Too many" in r.json()["detail"]

@@ -141,6 +141,32 @@ def me(user: dict = Depends(current_user)):
     return {k: v for k, v in user.items() if not k.startswith("_")}
 
 
+class ProfileUpdate(BaseModel):
+    name: str | None = None
+    email: str | None = None
+    area: str | None = None
+
+
+class PhoneChange(BaseModel):
+    phone: str
+    otp: str = ""
+
+
+@app.patch("/api/me")
+def update_me(body: ProfileUpdate, user: dict = Depends(current_user)):
+    return auth.update_profile(user["id"], body.name, body.email, body.area)
+
+
+@app.post("/api/me/phone/request")
+def phone_change_request(body: PhoneChange, user: dict = Depends(citizen_only)):
+    return {"sent": True, "demo_otp": auth.request_phone_change(user["id"], body.phone)}
+
+
+@app.post("/api/me/phone/verify")
+def phone_change_verify(body: PhoneChange, user: dict = Depends(citizen_only)):
+    return auth.confirm_phone_change(user["id"], body.phone, body.otp)
+
+
 @app.post("/api/auth/logout")
 def logout(user: dict = Depends(current_user)):
     auth.logout(user["_token"])

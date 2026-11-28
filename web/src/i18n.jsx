@@ -40,6 +40,10 @@ const S = {
     latitude: "Latitude", longitude: "Longitude", retryGps: "Try GPS again", tapMap: "Tap the map where the pothole is, or type the coordinates.",
     gpsDenied: "Location access is blocked for this site", gpsHelp: "Allow location in the browser (lock icon next to the address) and, on a Mac, in System Settings > Privacy & Security > Location Services. Or tap the map below.",
     locSet: "Location set", locFromFile: "No location yet – we will try the location saved in your photo/video.",
+    account: "Account menu", myProfile: "My profile", profile: "Profile", personalDetails: "Personal details",
+    fullName: "Full name", email: "Email", area: "Area / locality", optional: "optional", saveChanges: "Save changes",
+    saved: "Profile saved.", memberSince: "Member since", preferences: "Preferences", language: "Language",
+    change: "Change", newNumber: "New mobile number", cancel: "Cancel", otpSentTo: "OTP sent to", phoneChanged: "Mobile number updated.",
     needFile: "Please add a photo or video of the pothole.", badCoords: "Latitude must be -90 to 90 and longitude -180 to 180.",
   },
   kn: {
@@ -80,6 +84,10 @@ const S = {
     latitude: "ಅಕ್ಷಾಂಶ", longitude: "ರೇಖಾಂಶ", retryGps: "GPS ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ", tapMap: "ಗುಂಡಿ ಇರುವ ಜಾಗವನ್ನು ನಕ್ಷೆಯಲ್ಲಿ ಒತ್ತಿ, ಅಥವಾ ನಿರ್ದೇಶಾಂಕಗಳನ್ನು ಟೈಪ್ ಮಾಡಿ.",
     gpsDenied: "ಈ ಸೈಟ್‌ಗೆ ಸ್ಥಳ ಅನುಮತಿ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ", gpsHelp: "ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಸ್ಥಳ ಅನುಮತಿ ನೀಡಿ (ವಿಳಾಸದ ಪಕ್ಕದ ಬೀಗದ ಚಿಹ್ನೆ). Mac ನಲ್ಲಿ System Settings > Privacy & Security > Location Services. ಅಥವಾ ಕೆಳಗಿನ ನಕ್ಷೆಯಲ್ಲಿ ಒತ್ತಿ.",
     locSet: "ಸ್ಥಳ ಆಯ್ಕೆಯಾಗಿದೆ", locFromFile: "ಇನ್ನೂ ಸ್ಥಳ ಇಲ್ಲ – ನಿಮ್ಮ ಫೋಟೋ/ವಿಡಿಯೋದಲ್ಲಿ ಉಳಿಸಿದ ಸ್ಥಳವನ್ನು ಬಳಸಲು ಪ್ರಯತ್ನಿಸುತ್ತೇವೆ.",
+    account: "ಖಾತೆ ಮೆನು", myProfile: "ನನ್ನ ಪ್ರೊಫೈಲ್", profile: "ಪ್ರೊಫೈಲ್", personalDetails: "ವೈಯಕ್ತಿಕ ವಿವರಗಳು",
+    fullName: "ಪೂರ್ಣ ಹೆಸರು", email: "ಇಮೇಲ್", area: "ಪ್ರದೇಶ / ಬಡಾವಣೆ", optional: "ಐಚ್ಛಿಕ", saveChanges: "ಬದಲಾವಣೆ ಉಳಿಸಿ",
+    saved: "ಪ್ರೊಫೈಲ್ ಉಳಿಸಲಾಗಿದೆ.", memberSince: "ಸದಸ್ಯರಾದ ದಿನಾಂಕ", preferences: "ಆದ್ಯತೆಗಳು", language: "ಭಾಷೆ",
+    change: "ಬದಲಿಸಿ", newNumber: "ಹೊಸ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ", cancel: "ರದ್ದು", otpSentTo: "OTP ಕಳುಹಿಸಲಾಗಿದೆ:", phoneChanged: "ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಬದಲಾಗಿದೆ.",
     needFile: "ದಯವಿಟ್ಟು ಗುಂಡಿಯ ಫೋಟೋ ಅಥವಾ ವಿಡಿಯೋ ಸೇರಿಸಿ.", badCoords: "ಅಕ್ಷಾಂಶ -90 ರಿಂದ 90, ರೇಖಾಂಶ -180 ರಿಂದ 180 ಇರಬೇಕು.",
   },
 };

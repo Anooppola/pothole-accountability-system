@@ -1,23 +1,26 @@
 import { Link, NavLink } from "react-router-dom";
 import { useAuth, useData } from "../../api.js";
+import ProfileMenu from "../../components/ProfileMenu.jsx";
 import { Icon, LangToggle, Progress, Sev } from "../../components/ui.jsx";
 import { useLang } from "../../i18n.jsx";
 import { useGps } from "./useGps.js";
 
 export function CitizenShell({ children }) {
   const { t } = useLang();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   return (
     <div className="mobile">
       <div className="topbar">
         <div><div className="muted">{t("hello")}</div><div style={{ fontSize: 20, fontWeight: 700 }}>{user?.name}</div></div>
-        <LangToggle />
+        <div className="top-actions"><LangToggle /><ProfileMenu /></div>
       </div>
       <div className="mobile-body">{children}</div>
       <nav className="bottom-nav" aria-label="Main">
         <NavLink to="/c" end className={({ isActive }) => (isActive ? "active" : "")}><Icon.home />{t("home")}</NavLink>
         <NavLink to="/c/report" className={({ isActive }) => (isActive ? "active" : "")}><Icon.camera width="20" height="20" />{t("report")}</NavLink>
-        <button onClick={logout}><Icon.out />{t("signOut")}</button>
+        <NavLink to="/c/profile" className={({ isActive }) => (isActive ? "active" : "")}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+          {t("profile")}</NavLink>
       </nav>
     </div>
   );

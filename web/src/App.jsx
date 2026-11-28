@@ -5,6 +5,7 @@ import Login from "./pages/Login.jsx";
 import CitizenHome from "./pages/citizen/Home.jsx";
 import Report from "./pages/citizen/Report.jsx";
 import ComplaintDetail from "./pages/citizen/ComplaintDetail.jsx";
+import Profile from "./pages/citizen/Profile.jsx";
 import StaffLayout from "./pages/staff/Layout.jsx";
 import Dashboard from "./pages/staff/Dashboard.jsx";
 import Videos from "./pages/staff/Videos.jsx";
@@ -31,6 +32,7 @@ export default function App() {
       <Route path="/login" element={user ? <Navigate to={homeFor(user)} replace /> : <Login />} />
       <Route path="/c" element={<Guard roles={["citizen"]}><CitizenHome /></Guard>} />
       <Route path="/c/report" element={<Guard roles={["citizen"]}><Report /></Guard>} />
+      <Route path="/c/profile" element={<Guard roles={["citizen"]}><Profile /></Guard>} />
       <Route path="/c/complaint/:id" element={<Guard roles={["citizen"]}><ComplaintDetail /></Guard>} />
       <Route path="/s" element={<Guard roles={[...officials, "contractor"]}><StaffLayout /></Guard>}>
         <Route index element={<Guard roles={officials}><Dashboard /></Guard>} />

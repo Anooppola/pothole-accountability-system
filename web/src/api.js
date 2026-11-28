@@ -37,7 +37,7 @@ export function AuthProvider({ children }) {
   }, []);
   const login = ({ token, user }) => { setToken(token); setUser(user); };
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } catch { /* ignore */ } setToken(""); setUser(null); };
-  return createElement(AuthCtx.Provider, { value: { user, login, logout } }, children);
+  return createElement(AuthCtx.Provider, { value: { user, setUser, login, logout } }, children);
 }
 
 export const useAuth = () => useContext(AuthCtx);

@@ -66,6 +66,10 @@ def init_db():
     db.init_db()
     with db.connect() as conn:
         conn.executescript(SCHEMA)
+        have = {r["name"] for r in conn.execute("PRAGMA table_info(users)")}
+        for col in ("email", "area"):
+            if col not in have:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {col} TEXT")
 
 
 def demo_otp() -> bool:
@@ -112,18 +116,23 @@ def send_otp(phone: str) -> str | None:
     return code if demo_otp() else None
 
 
+def _check_otp(conn, phone: str, code: str):
+    row = conn.execute("SELECT * FROM otps WHERE phone = ?", (phone,)).fetchone()
+    if row is None or datetime.fromisoformat(row["expires_at"]) < datetime.now():
+        raise AuthError("OTP expired. Please request a new one")
+    if row["tries"] >= OTP_MAX_TRIES:
+        raise AuthError("Too many wrong attempts. Please request a new OTP")
+    if not hmac.compare_digest(row["code_hash"], _sha(phone + (code or "").strip())):
+        conn.execute("UPDATE otps SET tries = tries + 1 WHERE phone = ?", (phone,))
+        conn.commit()
+        raise AuthError("Wrong OTP")
+    conn.execute("DELETE FROM otps WHERE phone = ?", (phone,))
+
+
 def verify_otp(phone: str, code: str, name: str = "") -> dict:
     phone = normalize_phone(phone)
     with db.connect() as conn:
-        row = conn.execute("SELECT * FROM otps WHERE phone = ?", (phone,)).fetchone()
-        if row is None or datetime.fromisoformat(row["expires_at"]) < datetime.now():
-            raise AuthError("OTP expired. Please request a new one")
-        if row["tries"] >= OTP_MAX_TRIES:
-            raise AuthError("Too many wrong attempts. Please request a new OTP")
-        if not hmac.compare_digest(row["code_hash"], _sha(phone + (code or "").strip())):
-            conn.execute("UPDATE otps SET tries = tries + 1 WHERE phone = ?", (phone,))
-            raise AuthError("Wrong OTP")
-        conn.execute("DELETE FROM otps WHERE phone = ?", (phone,))
+        _check_otp(conn, phone, code)
         user = conn.execute("SELECT * FROM users WHERE phone = ?", (phone,)).fetchone()
         if user is None:
             conn.execute("INSERT INTO users (role, name, phone, created_at) VALUES ('citizen', ?, ?, ?)",
@@ -132,6 +141,56 @@ def verify_otp(phone: str, code: str, name: str = "") -> dict:
         elif name.strip() and user["name"] == "Citizen":
             conn.execute("UPDATE users SET name = ? WHERE id = ?", (name.strip(), user["id"]))
     return _new_session(user["id"])
+
+
+# ---------- profile ----------
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def update_profile(user_id: int, name: str = None, email: str = None, area: str = None) -> dict:
+    fields = {}
+    if name is not None:
+        name = name.strip()
+        if not 2 <= len(name) <= 60:
+            raise AuthError("Name must be 2 to 60 characters")
+        fields["name"] = name
+    if email is not None:
+        email = email.strip()
+        if email and not EMAIL_RE.match(email):
+            raise AuthError("Enter a valid email address, or leave it empty")
+        fields["email"] = email or None
+    if area is not None:
+        area = area.strip()
+        if len(area) > 80:
+            raise AuthError("Area must be at most 80 characters")
+        fields["area"] = area or None
+    if fields:
+        with db.connect() as conn:
+            conn.execute(f"UPDATE users SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?",
+                         (*fields.values(), user_id))
+    return get_user(user_id)
+
+
+def request_phone_change(user_id: int, new_phone: str) -> str | None:
+    new_phone = normalize_phone(new_phone)
+    with db.connect() as conn:
+        other = conn.execute("SELECT id FROM users WHERE phone = ? AND id != ?", (new_phone, user_id)).fetchone()
+        me = conn.execute("SELECT phone FROM users WHERE id = ?", (user_id,)).fetchone()
+    if me and me["phone"] == new_phone:
+        raise AuthError("This is already your number")
+    if other:
+        raise AuthError("This number is already registered to another account")
+    return send_otp(new_phone)
+
+
+def confirm_phone_change(user_id: int, new_phone: str, code: str) -> dict:
+    new_phone = normalize_phone(new_phone)
+    with db.connect() as conn:
+        _check_otp(conn, new_phone, code)
+        if conn.execute("SELECT id FROM users WHERE phone = ? AND id != ?", (new_phone, user_id)).fetchone():
+            raise AuthError("This number is already registered to another account")
+        conn.execute("UPDATE users SET phone = ? WHERE id = ?", (new_phone, user_id))
+    return get_user(user_id)
 
 
 # ---------- staff ----------
@@ -186,7 +245,7 @@ def logout(token: str):
 
 def get_user(user_id: int) -> dict | None:
     with db.connect() as conn:
-        r = conn.execute("SELECT id, role, name, phone, employee_id, ward, active FROM users WHERE id = ?",
+        r = conn.execute("SELECT id, role, name, phone, email, area, employee_id, ward, active, created_at FROM users WHERE id = ?",
                          (user_id,)).fetchone()
     return dict(r) if r else None
 
