@@ -14,16 +14,16 @@ from __future__ import annotations
 
 # action -> (statuses it can start from, resulting status, who may do it, reason required)
 ACTIONS = {
-    "review":    ({"Registered", "Reopened"}, "Under Review", {"engineer", "admin"}, False),
-    "assign":    ({"Registered", "Under Review", "Reopened"}, "Assigned", {"engineer", "admin"}, False),
-    "reassign":  ({"Assigned", "In Repair"}, "Assigned", {"engineer", "admin"}, False),
-    "duplicate": ({"Registered", "Under Review"}, "Duplicate", {"engineer", "admin"}, False),
-    "reject":    ({"Registered", "Under Review", "Reopened"}, "Closed", {"engineer", "admin"}, True),
-    "start":     ({"Assigned", "Reopened"}, "In Repair", {"contractor", "engineer", "admin"}, False),
-    "repair":    ({"Assigned", "In Repair", "Reopened"}, "Resolved", {"contractor", "engineer", "admin"}, False),
-    "verify":    ({"Resolved"}, "Closed", {"engineer", "admin"}, False),
-    "reopen":    ({"Resolved", "Closed"}, "Reopened", {"engineer", "admin"}, True),
-    "restore":   ({"Duplicate"}, "Registered", {"engineer", "admin"}, False),
+    "review":    ({"Registered", "Reopened"}, "Under Review", {"engineer", "senior", "admin"}, False),
+    "assign":    ({"Registered", "Under Review", "Reopened"}, "Assigned", {"engineer", "senior", "admin"}, False),
+    "reassign":  ({"Assigned", "In Repair"}, "Assigned", {"engineer", "senior", "admin"}, False),
+    "duplicate": ({"Registered", "Under Review"}, "Duplicate", {"engineer", "senior", "admin"}, False),
+    "reject":    ({"Registered", "Under Review", "Reopened"}, "Closed", {"engineer", "senior", "admin"}, True),
+    "start":     ({"Assigned", "Reopened"}, "In Repair", {"contractor", "engineer", "senior", "admin"}, False),
+    "repair":    ({"Assigned", "In Repair", "Reopened"}, "Resolved", {"contractor", "engineer", "senior", "admin"}, False),
+    "verify":    ({"Resolved"}, "Closed", {"engineer", "senior", "admin"}, False),
+    "reopen":    ({"Resolved", "Closed"}, "Reopened", {"engineer", "senior", "admin"}, True),
+    "restore":   ({"Duplicate"}, "Registered", {"engineer", "senior", "admin"}, False),
 }
 
 # actions done through their own endpoint (they need extra data: contractor / photo)

@@ -90,3 +90,8 @@ if SEVERITY_CALIBRATION_FILE.exists():
     _cal = _json.loads(SEVERITY_CALIBRATION_FILE.read_text())
     SEVERITY_WEIGHTS = _cal["weights"]
     SEVERITY_LEVELS = [(_cal["thresholds"][0], "Minor"), (_cal["thresholds"][1], "Moderate"), (1.01, "Critical")]
+
+# ---------- Deadlines and escalation (api/escalation.py) ----------
+SLA_REPAIR_DAYS = {"Critical": 3, "Moderate": 7, "Minor": 15}   # default due date when none is given
+SLA_ASSIGN_DAYS = 2        # a new / reopened complaint must be assigned within this many days
+ESCALATE_LEVEL2_DAYS = 7   # still overdue this many days after level 1 -> escalated to admin

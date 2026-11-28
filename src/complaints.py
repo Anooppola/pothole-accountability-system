@@ -205,6 +205,19 @@ def register_complaint(
         return dict(row)
 
 
+# Functions called as listener(complaint_id, old_status, new_status, notes) after every status change
+# (the web app registers citizen notifications here).
+status_listeners = []
+
+
+def _notify(complaint_id, old_status, new_status, notes):
+    for fn in list(status_listeners):
+        try:
+            fn(complaint_id, old_status, new_status, notes)
+        except Exception as e:  # a failed notification must never break the workflow
+            print(f"status listener failed: {e}")
+
+
 def update_status(complaint_id: str, new_status: str, changed_by: str = "system", notes: str = ""):
     with connect() as conn:
         row = conn.execute("SELECT * FROM complaints WHERE complaint_id = ?", (complaint_id,)).fetchone()
@@ -217,8 +230,10 @@ def update_status(complaint_id: str, new_status: str, changed_by: str = "system"
             (new_status, now(), resolved_value, complaint_id),
         )
         _write_status_history(conn, complaint_id, old_status, new_status, changed_by, notes)
-        updated_row = conn.execute("SELECT * FROM complaints WHERE complaint_id = ?", (complaint_id,)).fetchone()
-        return dict(updated_row)
+        updated_row = dict(conn.execute("SELECT * FROM complaints WHERE complaint_id = ?", (complaint_id,)).fetchone())
+    if old_status != new_status:
+        _notify(complaint_id, old_status, new_status, notes)
+    return updated_row
 
 
 def add_repair(complaint_id: str, staff_id: str, before_photo_path: str, after_photo_path: str, repair_description: str):
@@ -254,6 +269,14 @@ def mark_resolved(complaint_id: str, changed_by: str = "staff"):
 
 
 def submit_feedback(complaint_id: str, citizen_name: str, choice: str, reason: str = "", new_evidence_path: str | None = None):
+    before = get_complaint(complaint_id)
+    after = _submit_feedback(complaint_id, citizen_name, choice, reason, new_evidence_path)
+    if before and before["status"] != after["status"]:
+        _notify(complaint_id, before["status"], after["status"], "Citizen reported issue still unresolved.")
+    return after
+
+
+def _submit_feedback(complaint_id: str, citizen_name: str, choice: str, reason: str = "", new_evidence_path: str | None = None):
     with connect() as conn:
         row = conn.execute("SELECT * FROM complaints WHERE complaint_id = ?", (complaint_id,)).fetchone()
         if row is None:

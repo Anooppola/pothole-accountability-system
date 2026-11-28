@@ -1,0 +1,8 @@
+{
+  "_note": "PLACEHOLDER rates for demonstration only. Replace with the official BBMP / PWD Schedule of Rates before using the costs in reports or the paper.",
+  "currency": "INR",
+  "rate_per_m2": {"Minor": 1200, "Moderate": 1800, "Critical": 2600},
+  "min_charge": 1500,
+  "overhead_pct": 10,
+  "default_area_m2": {"Minor": 0.3, "Moderate": 0.8, "Critical": 1.5}
+}

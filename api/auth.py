@@ -18,8 +18,8 @@ from datetime import datetime, timedelta
 
 from src import db
 
-ROLES = ("citizen", "engineer", "admin", "contractor")
-STAFF_ROLES = ("engineer", "admin", "contractor")
+ROLES = ("citizen", "engineer", "senior", "admin", "contractor")
+STAFF_ROLES = ("engineer", "senior", "admin", "contractor")   # senior = Senior / Executive Engineer (escalations)
 OTP_TTL = timedelta(minutes=5)
 OTP_MAX_TRIES = 5
 SESSION_TTL = timedelta(days=7)

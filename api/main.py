@@ -13,15 +13,18 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from src import complaints, config, db, matching, privacy, reinspect
+import os
+
+from src import complaints, config, db, insights, matching, privacy, reinspect
+from src.geo import haversine_m
 from src.geo import media_location
 from src.geotag import geotag_video
 
-from . import auth, workflow
+from . import auth, escalation, notify, reports, workflow
 
 
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
@@ -42,12 +45,20 @@ def init_all():
     complaints.init_db()
     with db.connect() as conn:
         conn.executescript(FOLLOW_SCHEMA)
+    notify.init_db()
+    escalation.init_db()
+    notify.register()
 
 
 @asynccontextmanager
 async def lifespan(_app):
     init_all()
+    stops = []
+    if os.getenv("ROADWATCH_BACKGROUND", "1") == "1":     # Telegram poller + escalation check every 10 min
+        stops = [notify.start_poller(), escalation.start_loop()]
     yield
+    for s in stops:
+        s.set()
 
 
 app = FastAPI(title="RoadWatch - Pothole Accountability API", version="1.0", lifespan=lifespan)
@@ -77,8 +88,8 @@ def require(*roles):
 
 
 citizen_only = require("citizen")
-staff = require("engineer", "admin")
-any_staff = require("engineer", "admin", "contractor")
+staff = require("engineer", "senior", "admin")
+any_staff = require("engineer", "senior", "admin", "contractor")
 
 
 def save_upload(f: UploadFile, allowed: set, prefix: str) -> str:
@@ -215,6 +226,9 @@ def complaint_detail(c: dict, with_history: bool = True, viewer: dict = None) ->
     out["assignment"] = dict(a) if a else None
     out["overdue"] = bool(a and a["due_date"] and c["status"] in ("Assigned", "In Repair", "Reopened")
                           and a["due_date"] < date.today().isoformat())
+    out["ward"] = insights.ward_for(c["latitude"], c["longitude"])
+    out["estimate"] = insights.estimate_cost(None, c["severity"])
+    out["escalation"] = escalation.get(cid)
     if viewer is not None and viewer["role"] != "citizen":
         out["actions"] = workflow.allowed_actions(c["status"], viewer["role"], a is not None,
                                                   bool(a and a["contractor_id"] == viewer["id"]))
@@ -299,6 +313,7 @@ def feedback(cid: str, body: Feedback, user: dict = Depends(citizen_only)):
 
 @app.get("/api/complaints")
 def all_complaints(status: str = "", user: dict = Depends(any_staff)):
+    escalation.run_if_due()
     rows = complaints.list_complaints()
     if user["role"] == "contractor":
         with db.connect() as conn:
@@ -369,7 +384,7 @@ def assign(cid: str, body: Assign, user: dict = Depends(staff)):
     c = auth.get_user(body.contractor_id)
     if not c or c["role"] != "contractor" or not c["active"]:
         raise HTTPException(400, "Choose a contractor")
-    due = (body.due_date or "").strip()
+    due = (body.due_date or "").strip() or escalation.default_due(current["severity"])
     if due:
         try:
             if date.fromisoformat(due) < date.today():
@@ -439,6 +454,8 @@ def pothole_out(p) -> dict:
         r = conn.execute("SELECT status FROM reinspections WHERE pothole_id = ? ORDER BY id DESC LIMIT 1",
                          (p["id"],)).fetchone()
     p["repair_status"] = r["status"] if r else None
+    p["ward"] = insights.ward_for(p["latitude"], p["longitude"])
+    p["estimate"] = insights.estimate_cost(p.get("area_m2"), p["severity"])
     return p
 
 
@@ -508,6 +525,7 @@ def reinspections(failed_only: bool = False, user: dict = Depends(staff)):
 # ---------- dashboard ----------
 @app.get("/api/dashboard")
 def dashboard(user: dict = Depends(staff)):
+    escalation.run_if_due()
     with db.connect() as conn:  # potholes seen again in a re-inspection drive are the same physical pothole
         resighted = {r["matched_pothole_id"] for r in conn.execute(
             "SELECT matched_pothole_id FROM reinspections WHERE matched_pothole_id IS NOT NULL")}
@@ -524,6 +542,8 @@ def dashboard(user: dict = Depends(staff)):
             "open_complaints": sum(1 for c in cs if c["status"] not in ("Resolved", "Closed")),
             "reopened": sum(1 for c in cs if c["status"] == "Reopened" or (c["reopened_count"] or 0) > 0),
             "pending_review": sum(1 for p in ps if (p["review_status"] or "Pending") == "Pending"),
+            "budget": sum(d["cost"] for d in insights.open_defects()),
+            "escalated": sum(1 for c in cs if escalation.get(c["complaint_id"])),
         },
         "map": {
             "potholes": [{k: p[k] for k in ("id", "latitude", "longitude", "severity", "priority", "authority", "repair_status")}
@@ -534,6 +554,124 @@ def dashboard(user: dict = Depends(staff)):
         "queue": sorted(open_ps, key=prio)[:8],
         "failed_repairs": _reinspection_rows(failed_only=True, limit=3),
     }
+
+
+# ---------- notifications (citizens and staff) ----------
+@app.get("/api/me/notifications")
+def my_notifications(user: dict = Depends(current_user)):
+    return notify.list_for(user["id"])
+
+
+@app.post("/api/me/notifications/read")
+def read_notifications(user: dict = Depends(current_user)):
+    notify.mark_read(user["id"])
+    return {"ok": True}
+
+
+@app.get("/api/me/telegram")
+def telegram_status(user: dict = Depends(current_user)):
+    return notify.link_status(user["id"])
+
+
+@app.delete("/api/me/telegram")
+def telegram_unlink(user: dict = Depends(current_user)):
+    notify.unlink(user["id"])
+    return notify.link_status(user["id"])
+
+
+# ---------- "me too" on nearby reports ----------
+@app.get("/api/nearby")
+def nearby(lat: float, lon: float, radius_m: float = 300, user: dict = Depends(citizen_only)):
+    radius_m = max(10.0, min(radius_m, 2000.0))
+    with db.connect() as conn:
+        mine = {r["complaint_id"] for r in conn.execute("SELECT complaint_id FROM complaint_followers WHERE user_id = ?", (user["id"],))}
+    out = []
+    for c in complaints.list_complaints():
+        if c["status"] in ("Closed", "Duplicate") or c["latitude"] is None:
+            continue
+        d = haversine_m(lat, lon, c["latitude"], c["longitude"])
+        if d <= radius_m:
+            out.append({"kind": "complaint", "id": c["complaint_id"], "severity": c["severity"], "status": c["status"],
+                        "lat": c["latitude"], "lon": c["longitude"], "distance_m": round(d),
+                        "reports": 1 + (c["duplicate_count"] or 0), "following": c["complaint_id"] in mine,
+                        "label": c["location_label"]})
+    for p in insights.open_defects():
+        if p["kind"] != "ai":
+            continue
+        d = haversine_m(lat, lon, p["lat"], p["lon"])
+        if d <= radius_m:
+            out.append({"kind": "ai", "id": p["id"], "severity": p["severity"], "status": "Detected by survey",
+                        "lat": p["lat"], "lon": p["lon"], "distance_m": round(d), "reports": 0, "following": False})
+    return sorted(out, key=lambda x: x["distance_m"])
+
+
+@app.post("/api/complaints/{cid}/metoo")
+def me_too(cid: str, user: dict = Depends(citizen_only)):
+    c = complaints.get_complaint(cid)
+    if c is None:
+        raise HTTPException(404, "Complaint not found")
+    if c["status"] in ("Closed", "Duplicate"):
+        raise HTTPException(409, "This complaint is already closed")
+    with db.connect() as conn:
+        if conn.execute("SELECT 1 FROM complaint_followers WHERE complaint_id = ? AND user_id = ?", (cid, user["id"])).fetchone():
+            raise HTTPException(409, "You already follow this complaint")
+        conn.execute("INSERT INTO complaint_followers (complaint_id, user_id) VALUES (?, ?)", (cid, user["id"]))
+        conn.execute("UPDATE complaints SET duplicate_count = duplicate_count + 1, updated_at = ? WHERE complaint_id = ?",
+                     (db.now(), cid))
+        complaints._write_status_history(conn, cid, c["status"], c["status"], "citizen",
+                                         "Another citizen reported the same pothole (me too).")
+    return complaint_detail(complaints.get_complaint(cid))
+
+
+# ---------- public transparency page (no login, no personal data) ----------
+@app.get("/api/public/summary")
+def public_summary():
+    defects = insights.open_defects()
+    wards = insights.ward_scorecard()
+    rd = [w["avg_repair_days"] for w in wards if w["avg_repair_days"] is not None]
+    allc = complaints.list_complaints()
+    return {
+        "generated_at": db.now(),
+        "totals": {"open": len(defects), "critical_open": sum(1 for d in defects if d["severity"] == "Critical"),
+                   "closed": sum(1 for c in allc if c["status"] == "Closed"),
+                   "reopened": sum(1 for c in allc if (c["reopened_count"] or 0) > 0),
+                   "avg_repair_days": round(sum(rd) / len(rd), 1) if rd else None,
+                   "budget": sum(d["cost"] for d in defects), "sla": insights.sla_compliance()},
+        "wards": wards,
+        "contractors": insights.contractor_scorecard(),
+        "points": [{"lat": round(d["lat"], 4), "lon": round(d["lon"], 4), "severity": d["severity"],
+                    "ward": d["ward"], "source": "AI survey" if d["kind"] == "ai" else "Citizen"} for d in defects],
+        "heat": insights.heat_cells(defects),
+        "ward_areas": insights.ward_polygons(),
+    }
+
+
+# ---------- analytics + ward report (staff) ----------
+@app.get("/api/analytics")
+def analytics(weeks: int = 12, user: dict = Depends(staff)):
+    weeks = max(4, min(weeks, 52))
+    return {"weeks": insights.weekly_series(weeks), "wards": insights.ward_scorecard(),
+            "contractors": insights.contractor_scorecard(), "sla": insights.sla_compliance(),
+            "severity_open": {s: sum(1 for d in insights.open_defects() if d["severity"] == s) for s in ("Minor", "Moderate", "Critical")}}
+
+
+@app.get("/api/wards")
+def wards(user: dict = Depends(staff)):
+    return insights.ward_names() + ["Unmapped"]
+
+
+@app.get("/api/reports/ward.pdf")
+def ward_pdf(ward: str, month: str = "", user: dict = Depends(staff)):
+    if ward not in insights.ward_names() + ["Unmapped"]:
+        raise HTTPException(404, "Unknown ward")
+    if month:
+        try:
+            date.fromisoformat(month + "-01")
+        except ValueError:
+            raise HTTPException(400, "Month must look like 2026-11")
+    pdf = reports.ward_report_pdf(ward, month or None)
+    name = f"ward-report-{ward.replace(' ', '-')}-{month or date.today().strftime('%Y-%m')}.pdf"
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 # ---------- web app ----------
