@@ -95,18 +95,32 @@ def priority_level(severity: str, in_path: bool) -> int:
     return 2 if in_path else 3
 
 
+def _components(c_area: float, dark: float, sol: float, frames_seen: int) -> dict:
+    """The four severity cues, each scaled to 0-1."""
+    return {
+        "area": area_score(c_area),
+        "dark": _clip01(dark),
+        "irregular": _clip01((1 - sol) / 0.4),
+        "persist": _clip01(frames_seen / config.PERSIST_REF),
+    }
+
+
+def components(r: "SeverityResult") -> dict:
+    """Severity cues of an assessed pothole (used by eval/calibrate_severity.py)."""
+    return {k: round(v, 4) for k, v in _components(r.corrected_area, r.dark_ratio, r.solidity, r.frames_seen).items()}
+
+
+def weighted_score(comp: dict, weights: dict = None) -> float:
+    w = weights or config.SEVERITY_WEIGHTS
+    return sum(w[k] * comp[k] for k in ("area", "dark", "irregular", "persist"))
+
+
 def assess(frame: np.ndarray, mask: np.ndarray, area: float, centroid: tuple, frames_seen: int) -> SeverityResult:
     cx, cy = centroid
     c_area = corrected_area(area, cy)
     dark = dark_ratio(frame, mask)
     sol = solidity(mask)
-    w = config.SEVERITY_WEIGHTS
-    score = (
-        w["area"] * area_score(c_area)
-        + w["dark"] * _clip01(dark)
-        + w["irregular"] * _clip01((1 - sol) / 0.4)
-        + w["persist"] * _clip01(frames_seen / config.PERSIST_REF)
-    )
+    score = weighted_score(_components(c_area, dark, sol, frames_seen))
     sev = severity_name(score)
     path = in_driving_path(cx, cy)
     return SeverityResult(

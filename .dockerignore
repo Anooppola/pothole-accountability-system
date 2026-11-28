@@ -1,0 +1,14 @@
+.git
+.venv
+venv
+__pycache__
+*.pyc
+.env
+data/potholes.db
+data/uploads/*
+data/evidence/*
+results
+runs
+web/node_modules
+web/dist
+models/*.pt

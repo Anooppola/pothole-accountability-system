@@ -105,6 +105,47 @@ Build a demo dashcam-style video from pothole photos:
 python scripts/make_demo_video.py path/to/pothole_photos demo_road.mp4
 ```
 
+## New web app (RoadWatch) – citizen and BBMP logins
+
+A FastAPI backend (`api/`) and a React web app (`web/`, Option A design, EN / ಕನ್ನಡ).
+
+```bash
+pip install -r requirements.txt
+python -m api.seed --demo          # creates demo staff accounts and prints their passwords
+cd web && npm install && npm run build && cd ..
+uvicorn api.main:app --port 8000   # open http://localhost:8000
+```
+
+| Who | Sign in with | Can do |
+| --- | --- | --- |
+| Citizen | mobile number + OTP. In demo mode (`DEMO_OTP=1`) the OTP is shown on screen and no SMS is sent | report a pothole with photo + phone GPS, follow the timeline, confirm or reopen a repair |
+| Ward engineer / Admin | employee ID + password | dashboard map, priority queue, upload survey videos (+ GPX), approve or reject AI detections, assign contractors, run re-inspection |
+| Contractor | employee ID + password | see assigned jobs, upload the after-repair photo |
+
+More pages: **/public** (open road report, no login), **/s/analytics** (charts + ward PDF report).
+Roles: `engineer`, `senior` (gets escalations), `admin`, `contractor` – e.g. `python -m api.seed SEN-01 "Name" senior`.
+Citizen Telegram alerts need only `TELEGRAM_BOT_TOKEN` in `.env`. Repair rates (`config/repair_rates.json`) and
+ward areas (`config/wards.json`) are **samples** – replace them with official data.
+Browser tests: `tests_ui/run_all.sh` (needs `pip install playwright && python -m playwright install chromium`).
+
+For development with live reload, run `npm run dev` in `web/` (opens :5173, forwards `/api` to :8000).
+Add a real staff account with `python -m api.seed EMP_ID "Name" engineer --ward "Ward 169"`.
+
+## New method features (for the MethodsX paper)
+
+| Feature | File | How to use |
+| --- | --- | --- |
+| GPS geotagging | `src/geo.py`, `src/geotag.py` | `python -m src.cli video.mp4 --gps track.gpx --gps-offset 0` (also `.csv` with `time_s,lat,lon`, or the location stamp inside phone videos) |
+| Authority routing (NHAI / PWD / BBMP) | `src/routing.py`, `config/authorities.json` | automatic after geotagging. **The boundaries in the JSON are rough samples.** Replace them with official data |
+| Citizen complaint ↔ AI detection matching | `src/matching.py` | automatic, within 15 m (`COMPLAINT_MATCH_M`) |
+| Before/after re-inspection | `src/reinspect.py` | `python -m src.reinspect BEFORE_VIDEO_ID AFTER_VIDEO_ID`, or the Re-inspection page. Each pothole becomes Repaired / Not repaired / Patched badly / Not inspected, and failed repairs reopen the linked complaint |
+| Evaluation, ablation, tracker comparison, speed | `eval/` | see [eval/README.md](eval/README.md). These need your labelled videos |
+| Approximate size in m² (bird's-eye correction) | `src/ground.py`, `scripts/calibrate_camera.py` | automatic for every pothole (`area_m2`). Calibrate camera height and tilt once per phone mounting |
+| Face and number-plate blurring | `src/privacy.py` | automatic on evidence images and citizen photos (`PRIVACY_BLUR=1`). The OpenCV detectors can miss small or night-time faces |
+| Severity weight calibration | `eval/calibrate_severity.py` | `python -m eval.calibrate_severity --gt data/eval/gt --predictions results/predictions.json --write` |
+| Fine-tune your own model | `scripts/finetune.py`, [docs/FINETUNE.md](docs/FINETUNE.md) | `python scripts/finetune.py --data data/train/data.yaml --epochs 80 --device 0` |
+| Reproducibility | `requirements-lock.txt`, `Dockerfile` | `docker build -t roadwatch . && docker run -p 8000:8000 roadwatch` |
+
 ## Tests
 
 ```bash

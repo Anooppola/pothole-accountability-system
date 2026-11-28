@@ -1,0 +1,12 @@
+{
+  "_note": "SAMPLE ward areas drawn as rough rectangles for demonstration. They are NOT the official BBMP ward boundaries - replace with the official ward GeoJSON before reporting ward results.",
+  "wards": [
+    {"name": "Jayanagar",     "polygon": [[12.935, 77.575], [12.935, 77.595], [12.915, 77.595], [12.915, 77.575]]},
+    {"name": "Banashankari",  "polygon": [[12.935, 77.540], [12.935, 77.575], [12.905, 77.575], [12.905, 77.540]]},
+    {"name": "Uttarahalli",   "polygon": [[12.915, 77.500], [12.915, 77.540], [12.885, 77.540], [12.885, 77.500]]},
+    {"name": "Koramangala",   "polygon": [[12.945, 77.610], [12.945, 77.640], [12.925, 77.640], [12.925, 77.610]]},
+    {"name": "HSR Layout",    "polygon": [[12.925, 77.630], [12.925, 77.660], [12.900, 77.660], [12.900, 77.630]]},
+    {"name": "Malleshwaram",  "polygon": [[13.010, 77.560], [13.010, 77.580], [12.995, 77.580], [12.995, 77.560]]},
+    {"name": "Whitefield",    "polygon": [[12.985, 77.735], [12.985, 77.765], [12.960, 77.765], [12.960, 77.735]]}
+  ]
+}

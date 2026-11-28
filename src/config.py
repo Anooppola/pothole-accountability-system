@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
 # ---------- Paths ----------
-DATA_DIR = ROOT / "data"
+DATA_DIR = Path(os.getenv("POTHOLE_DATA_DIR", ROOT / "data"))   # override for tests / demos
 UPLOAD_DIR = DATA_DIR / "uploads"
 EVIDENCE_DIR = DATA_DIR / "evidence"
 DB_PATH = DATA_DIR / "potholes.db"
@@ -66,3 +66,32 @@ def telegram_configured() -> bool:
         TELEGRAM_BOT_TOKEN not in TELEGRAM_PLACEHOLDERS
         and TELEGRAM_CHAT_ID not in TELEGRAM_PLACEHOLDERS
     )
+
+# ---------- GPS / complaints / re-inspection ----------
+COMPLAINT_MATCH_M = 15.0         # complaint linked to a pothole within this distance
+REINSPECT_MATCH_M = 10.0         # same pothole in the before and after drive if within this distance
+REINSPECT_COVERAGE_M = 25.0      # the after drive must pass this close for a verdict
+REINSPECT_NOT_REPAIRED_RATIO = 0.75  # after-score >= 75% of before-score -> "Not repaired"
+
+# ---------- Bird's-eye size estimate (src/ground.py) ----------
+# Defaults for a phone on a car dashboard / windscreen. Calibrate with scripts/calibrate_camera.py.
+CAMERA_HEIGHT_M = float(os.getenv("CAMERA_HEIGHT_M", 1.3))   # lens height above the road
+CAMERA_PITCH_DEG = float(os.getenv("CAMERA_PITCH_DEG", 10))  # downward tilt of the camera
+CAMERA_HFOV_DEG = float(os.getenv("CAMERA_HFOV_DEG", 70))    # horizontal field of view (phone main camera ~ 65-75)
+GROUND_MAX_DIST_M = 25.0  # potholes farther than this give no area (estimate too unreliable)
+
+# ---------- Privacy (src/privacy.py) ----------
+PRIVACY_BLUR = os.getenv("PRIVACY_BLUR", "1") == "1"   # blur faces and number plates in saved images
+
+# ---------- Calibrated severity (written by eval/calibrate_severity.py) ----------
+SEVERITY_CALIBRATION_FILE = ROOT / "config" / "severity_calibrated.json"
+if SEVERITY_CALIBRATION_FILE.exists():
+    import json as _json
+    _cal = _json.loads(SEVERITY_CALIBRATION_FILE.read_text())
+    SEVERITY_WEIGHTS = _cal["weights"]
+    SEVERITY_LEVELS = [(_cal["thresholds"][0], "Minor"), (_cal["thresholds"][1], "Moderate"), (1.01, "Critical")]
+
+# ---------- Deadlines and escalation (api/escalation.py) ----------
+SLA_REPAIR_DAYS = {"Critical": 3, "Moderate": 7, "Minor": 15}   # default due date when none is given
+SLA_ASSIGN_DAYS = 2        # a new / reopened complaint must be assigned within this many days
+ESCALATE_LEVEL2_DAYS = 7   # still overdue this many days after level 1 -> escalated to admin

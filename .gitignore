@@ -29,3 +29,13 @@ runs/
 
 # Local tool settings
 .claude/
+
+# Web app
+web/node_modules/
+web/dist/
+
+# Evaluation outputs
+results/
+
+# Training runs
+runs/

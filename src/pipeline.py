@@ -1,7 +1,7 @@
 """End-to-end processing: video -> unique, rated potholes -> database, evidence, Telegram."""
 import time
 
-from . import config, db, detector, evidence, severity, telegram_notify, video
+from . import config, db, detector, evidence, ground, severity, telegram_notify, video
 from .tracker import PotholeTracker
 
 
@@ -61,6 +61,7 @@ def process_video(path, video_name, progress=_noop, send_telegram=True,
                 "frames_seen": t.hits,
                 "confidence": round(t.max_conf, 3),
                 "area_ratio": round(r.area_ratio, 5),
+                "area_m2": ground.mask_area_m2(b.mask),
                 "corrected_area": round(r.corrected_area, 5),
                 "dark_ratio": round(r.dark_ratio, 3),
                 "solidity": round(r.solidity, 3),

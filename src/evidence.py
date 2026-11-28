@@ -4,7 +4,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import config
+from . import config, privacy
 
 # BGR colours per severity
 SEVERITY_COLORS = {
@@ -68,6 +68,7 @@ def crop(frame, box, pad: float = 0.4, max_w: int = 480):
 
 def save_evidence(video_id, frame, mask, box, pothole_id, severity, priority, time_s, video_name):
     """Write the annotated frame and crop; return their paths (relative to the project)."""
+    frame, _ = privacy.anonymize(frame, keep_mask=mask)   # blur faces / number plates first
     out_dir = config.EVIDENCE_DIR / f"video_{video_id}"
     out_dir.mkdir(parents=True, exist_ok=True)
     full = out_dir / f"{pothole_id}.jpg"

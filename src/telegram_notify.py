@@ -97,3 +97,38 @@ def test_connection():
         return False, "Not configured: add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to the .env file."
     ok, err = send_message("Pothole system: Telegram connection test successful.")
     return (True, "Test message sent. Check your Telegram.") if ok else (False, err)
+
+
+# ---------- direct messages to citizens (only the bot token is needed) ----------
+def bot_ready() -> bool:
+    return config.TELEGRAM_BOT_TOKEN not in config.TELEGRAM_PLACEHOLDERS
+
+
+def _call(method: str, data: dict = None, timeout: int = 30):
+    if not bot_ready():
+        return None, "Telegram bot token not configured"
+    try:
+        r = requests.post(API.format(token=config.TELEGRAM_BOT_TOKEN, method=method), data=data or {}, timeout=timeout)
+        body = r.json()
+        return (body.get("result"), None) if body.get("ok") else (None, body.get("description") or f"HTTP {r.status_code}")
+    except (requests.RequestException, ValueError) as e:
+        return None, f"Network error: {e.__class__.__name__}"
+
+
+def send_to(chat_id, text: str):
+    res, err = _call("sendMessage", {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
+                                     "disable_web_page_preview": "true"})
+    return res is not None, err
+
+
+def bot_username():
+    res, _ = _call("getMe", timeout=10)
+    return res.get("username") if res else None
+
+
+def get_updates(offset: int = None, timeout: int = 25):
+    data = {"timeout": timeout, "allowed_updates": '["message"]'}
+    if offset is not None:
+        data["offset"] = offset
+    res, err = _call("getUpdates", data, timeout=timeout + 10)
+    return res or [], err
