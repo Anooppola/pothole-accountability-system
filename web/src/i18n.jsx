@@ -37,6 +37,10 @@ const S = {
     Repaired: "Repaired", "Not repaired": "Not repaired", "Patched badly": "Patched badly", "Not inspected": "Not inspected",
     before: "Before", after: "After", nothing: "Nothing here yet.", loading: "Loading…", location: "Location",
     citizenReports: "Citizen reports", id: "ID",
+    latitude: "Latitude", longitude: "Longitude", retryGps: "Try GPS again", tapMap: "Tap the map where the pothole is, or type the coordinates.",
+    gpsDenied: "Location access is blocked for this site", gpsHelp: "Allow location in the browser (lock icon next to the address) and, on a Mac, in System Settings > Privacy & Security > Location Services. Or tap the map below.",
+    locSet: "Location set", locFromFile: "No location yet – we will try the location saved in your photo/video.",
+    needFile: "Please add a photo or video of the pothole.", badCoords: "Latitude must be -90 to 90 and longitude -180 to 180.",
   },
   kn: {
     app: "RoadWatch", tagline1: "ಗುಂಡಿಗಳನ್ನು ವರದಿ ಮಾಡಿ.", tagline2: "ಪ್ರತಿ ದುರಸ್ತಿಯನ್ನು ಗಮನಿಸಿ.",
@@ -73,6 +77,10 @@ const S = {
     Repaired: "ದುರಸ್ತಿಯಾಗಿದೆ", "Not repaired": "ದುರಸ್ತಿಯಾಗಿಲ್ಲ", "Patched badly": "ಕಳಪೆ ದುರಸ್ತಿ", "Not inspected": "ಪರಿಶೀಲಿಸಿಲ್ಲ",
     before: "ಮೊದಲು", after: "ನಂತರ", nothing: "ಇನ್ನೂ ಏನೂ ಇಲ್ಲ.", loading: "ಲೋಡ್ ಆಗುತ್ತಿದೆ…", location: "ಸ್ಥಳ",
     citizenReports: "ನಾಗರಿಕ ವರದಿಗಳು", id: "ಐಡಿ",
+    latitude: "ಅಕ್ಷಾಂಶ", longitude: "ರೇಖಾಂಶ", retryGps: "GPS ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ", tapMap: "ಗುಂಡಿ ಇರುವ ಜಾಗವನ್ನು ನಕ್ಷೆಯಲ್ಲಿ ಒತ್ತಿ, ಅಥವಾ ನಿರ್ದೇಶಾಂಕಗಳನ್ನು ಟೈಪ್ ಮಾಡಿ.",
+    gpsDenied: "ಈ ಸೈಟ್‌ಗೆ ಸ್ಥಳ ಅನುಮತಿ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ", gpsHelp: "ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಸ್ಥಳ ಅನುಮತಿ ನೀಡಿ (ವಿಳಾಸದ ಪಕ್ಕದ ಬೀಗದ ಚಿಹ್ನೆ). Mac ನಲ್ಲಿ System Settings > Privacy & Security > Location Services. ಅಥವಾ ಕೆಳಗಿನ ನಕ್ಷೆಯಲ್ಲಿ ಒತ್ತಿ.",
+    locSet: "ಸ್ಥಳ ಆಯ್ಕೆಯಾಗಿದೆ", locFromFile: "ಇನ್ನೂ ಸ್ಥಳ ಇಲ್ಲ – ನಿಮ್ಮ ಫೋಟೋ/ವಿಡಿಯೋದಲ್ಲಿ ಉಳಿಸಿದ ಸ್ಥಳವನ್ನು ಬಳಸಲು ಪ್ರಯತ್ನಿಸುತ್ತೇವೆ.",
+    needFile: "ದಯವಿಟ್ಟು ಗುಂಡಿಯ ಫೋಟೋ ಅಥವಾ ವಿಡಿಯೋ ಸೇರಿಸಿ.", badCoords: "ಅಕ್ಷಾಂಶ -90 ರಿಂದ 90, ರೇಖಾಂಶ -180 ರಿಂದ 180 ಇರಬೇಕು.",
   },
 };
 

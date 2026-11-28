@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from src import complaints, config, db, matching, privacy, reinspect
+from src.geo import media_location
 from src.geotag import geotag_video
 
 from . import auth
@@ -191,13 +192,23 @@ def complaint_detail(c: dict, with_history: bool = True) -> dict:
 
 
 @app.post("/api/complaints")
-def create_complaint(photo: UploadFile = File(...), latitude: float = Form(...), longitude: float = Form(...),
+def create_complaint(photo: UploadFile = File(...), latitude: float | None = Form(None), longitude: float | None = Form(None),
                      severity: str = Form("Moderate"), location_label: str = Form(""),
                      user: dict = Depends(citizen_only)):
     if severity not in ("Minor", "Moderate", "Critical"):
         raise HTTPException(400, "Severity must be Minor, Moderate or Critical")
     is_video = Path(photo.filename or "").suffix.lower() in VIDEO_EXT
     path = save_upload(photo, IMAGE_EXT | VIDEO_EXT, "complaint")
+    if latitude is None or longitude is None:
+        loc = media_location(config.ROOT / path)       # GPS stamp written by the phone camera
+        if loc is None:
+            (config.ROOT / path).unlink(missing_ok=True)
+            raise HTTPException(400, "No location found. Allow location access, tap the map, "
+                                     "or type the latitude and longitude.")
+        latitude, longitude = loc
+    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        (config.ROOT / path).unlink(missing_ok=True)
+        raise HTTPException(400, "Latitude must be between -90 and 90 and longitude between -180 and 180")
     if not is_video:
         privacy.anonymize_file(config.ROOT / path)
     res = complaints.register_complaint(user["name"], user["phone"], latitude, longitude, severity,
@@ -206,7 +217,8 @@ def create_complaint(photo: UploadFile = File(...), latitude: float = Form(...),
         conn.execute("INSERT OR IGNORE INTO complaint_followers (complaint_id, user_id) VALUES (?, ?)",
                      (res["complaint_id"], user["id"]))
     matching.link_complaints()
-    return {"complaint_id": res["complaint_id"], "duplicate": bool(res.get("is_duplicate"))}
+    return {"complaint_id": res["complaint_id"], "duplicate": bool(res.get("is_duplicate")),
+            "latitude": latitude, "longitude": longitude}
 
 
 @app.get("/api/my/complaints")

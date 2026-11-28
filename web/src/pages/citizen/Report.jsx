@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api.js";
+import MapPicker from "../../components/MapPicker.jsx";
 import { Icon } from "../../components/ui.jsx";
 import { useLang } from "../../i18n.jsx";
 import { CitizenShell } from "./Home.jsx";
 import { useGps } from "./useGps.js";
+
+const num = (s) => (String(s).trim() === "" ? NaN : Number(s));
 
 export default function Report() {
   const { t } = useLang();
@@ -14,29 +17,41 @@ export default function Report() {
   const [preview, setPreview] = useState("");
   const [severity, setSeverity] = useState("Moderate");
   const [label, setLabel] = useState("");
-  const [manual, setManual] = useState({ lat: "", lon: "" });
+  const [lat, setLat] = useState("");
+  const [lon, setLon] = useState("");
+  const [source, setSource] = useState(""); // "gps" | "map" | "typed"
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
 
-  const lat = gps.pos?.lat ?? parseFloat(manual.lat);
-  const lon = gps.pos?.lon ?? parseFloat(manual.lon);
-  const haveLoc = Number.isFinite(lat) && Number.isFinite(lon);
+  // Fill in the phone's GPS position when it arrives, unless the user already chose a spot.
+  useEffect(() => {
+    if (gps.pos && (source === "" || source === "gps")) {
+      setLat(gps.pos.lat.toFixed(6)); setLon(gps.pos.lon.toFixed(6)); setSource("gps");
+    }
+  }, [gps.pos, source]);
+
+  const la = num(lat), lo = num(lon);
+  const latOk = Number.isFinite(la) && la >= -90 && la <= 90;
+  const lonOk = Number.isFinite(lo) && lo >= -180 && lo <= 180;
+  const haveLoc = latOk && lonOk;
+  const typedBad = (lat !== "" && !latOk) || (lon !== "" && !lonOk);
 
   const pick = (e) => {
     const f = e.target.files?.[0];
     setFile(f || null);
     setPreview(f && f.type.startsWith("image/") ? URL.createObjectURL(f) : "");
   };
+  const fromMap = (a, b) => { setLat(a.toFixed(6)); setLon(b.toFixed(6)); setSource("map"); };
 
   const submit = async (e) => {
     e.preventDefault(); setErr("");
-    if (!file || !haveLoc) return;
+    if (!file) { setErr(t("needFile")); return; }
+    if (typedBad) { setErr(t("badCoords")); return; }
     setBusy(true);
     const form = new FormData();
     form.append("photo", file);
-    form.append("latitude", String(lat));
-    form.append("longitude", String(lon));
+    if (haveLoc) { form.append("latitude", String(la)); form.append("longitude", String(lo)); }
     form.append("severity", severity);
     form.append("location_label", label);
     try { setDone(await api("/api/complaints", { method: "POST", form })); }
@@ -45,23 +60,30 @@ export default function Report() {
 
   if (done) return (
     <CitizenShell>
-      <div className="success" role="status"><b>{t("submitted")}: {done.complaint_id}</b></div>
-      {done.duplicate && <div className="notice">{t("duplicateMsg")}</div>}
-      <button className="btn" onClick={() => nav(`/c/complaint/${done.complaint_id}`)}>{t("timeline")}</button>
-      <button className="btn secondary" onClick={() => nav("/c")}>{t("home")}</button>
+      <div className="narrow stack">
+        <div className="success" role="status"><b>{t("submitted")}: {done.complaint_id}</b></div>
+        {done.duplicate && <div className="notice">{t("duplicateMsg")}</div>}
+        <button className="btn" onClick={() => nav(`/c/complaint/${done.complaint_id}`)}>{t("timeline")}</button>
+        <button className="btn secondary" onClick={() => nav("/c")}>{t("home")}</button>
+      </div>
     </CitizenShell>
   );
+
+  const gpsText = gps.pos
+    ? `${t("gpsOn")} (±${Math.round(gps.pos.acc)} m)`
+    : gps.error === "denied" ? t("gpsDenied") : gps.error ? t("gpsOff") : t("gpsWait");
 
   return (
     <CitizenShell>
       <button className="btn secondary small" style={{ alignSelf: "flex-start" }} onClick={() => nav(-1)}><Icon.back width="16" height="16" />{t("back")}</button>
       <h1 style={{ fontSize: 22 }}>{t("reportPothole")}</h1>
-      <form className="stack narrow" onSubmit={submit}>
+      <form className="stack narrow" onSubmit={submit} noValidate>
         <div className="field">
           <label htmlFor="photo">{t("photo")}</label>
-          <input id="photo" className="input" style={{ paddingTop: 10 }} type="file" accept="image/*,video/*" capture="environment" onChange={pick} required />
+          <input id="photo" className="input" style={{ paddingTop: 10 }} type="file" accept="image/*,video/*" capture="environment" onChange={pick} />
           {preview && <img src={preview} alt="" className="photo" />}
         </div>
+
         <div className="field">
           <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-2)" }}>{t("severity")}</span>
           <div className="tabs" style={{ gridTemplateColumns: "repeat(3, 1fr)" }} role="radiogroup" aria-label={t("severity")}>
@@ -70,22 +92,40 @@ export default function Report() {
             ))}
           </div>
         </div>
-        <div className="gps">
-          <Icon.pin width="16" height="16" style={{ color: gps.pos ? "#15803D" : "#B54708" }} />
-          {gps.pos ? `${t("gpsOn")} · ${gps.pos.lat.toFixed(5)}, ${gps.pos.lon.toFixed(5)} (±${Math.round(gps.pos.acc)} m)` : gps.error ? t("gpsOff") : t("gpsWait")}
-        </div>
-        {!gps.pos && gps.error && (
-          <div className="row" style={{ flexWrap: "nowrap" }}>
-            <input className="input" aria-label="Latitude" placeholder="Latitude 12.97" value={manual.lat} onChange={(e) => setManual({ ...manual, lat: e.target.value })} />
-            <input className="input" aria-label="Longitude" placeholder="Longitude 77.59" value={manual.lon} onChange={(e) => setManual({ ...manual, lon: e.target.value })} />
+
+        <fieldset className="card stack" style={{ margin: 0 }}>
+          <legend style={{ fontSize: 13, fontWeight: 600, color: "var(--text-2)", padding: "0 4px" }}>{t("location")}</legend>
+          <div className="spread">
+            <div className="row" style={{ gap: 8, fontSize: 13, color: "var(--text-2)" }}>
+              <Icon.pin width="16" height="16" style={{ color: gps.pos ? "#15803D" : "#B54708" }} />{gpsText}
+            </div>
+            {!gps.pos && <button type="button" className="btn secondary small" onClick={gps.retry}>{t("retryGps")}</button>}
           </div>
-        )}
+          {gps.error === "denied" && <div className="muted">{t("gpsHelp")}</div>}
+          <div className="muted">{t("tapMap")}</div>
+          <MapPicker value={haveLoc ? { lat: la, lon: lo } : null} onPick={fromMap} label={t("tapMap")} />
+          <div className="row" style={{ flexWrap: "nowrap" }}>
+            <div className="field" style={{ flex: 1 }}>
+              <label htmlFor="lat">{t("latitude")}</label>
+              <input id="lat" className="input" inputMode="decimal" placeholder="e.g. 12.9716" value={lat}
+                aria-invalid={lat !== "" && !latOk} onChange={(e) => { setLat(e.target.value); setSource("typed"); }} />
+            </div>
+            <div className="field" style={{ flex: 1 }}>
+              <label htmlFor="lon">{t("longitude")}</label>
+              <input id="lon" className="input" inputMode="decimal" placeholder="e.g. 77.5946" value={lon}
+                aria-invalid={lon !== "" && !lonOk} onChange={(e) => { setLon(e.target.value); setSource("typed"); }} />
+            </div>
+          </div>
+          {haveLoc ? <div className="success" style={{ fontSize: 13 }}>{t("locSet")}: {la.toFixed(5)}, {lo.toFixed(5)}</div>
+            : <div className="muted">{t("locFromFile")}</div>}
+        </fieldset>
+
         <div className="field">
           <label htmlFor="label">{t("locationLabel")}</label>
           <input id="label" className="input" value={label} onChange={(e) => setLabel(e.target.value)} />
         </div>
         {err && <div className="error" role="alert">{err}</div>}
-        <button className="btn block" disabled={busy || !file || !haveLoc}>{busy ? t("submitting") : t("submit")}</button>
+        <button className="btn block" disabled={busy}>{busy ? t("submitting") : t("submit")}</button>
       </form>
     </CitizenShell>
   );

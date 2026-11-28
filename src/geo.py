@@ -196,3 +196,39 @@ def locate(track: GpsTrack | None, video_time_s: float, offset_s: float = 0.0,
     if track is not None:
         return track.position_at(video_time_s + offset_s)
     return fallback
+
+
+def image_location(path) -> tuple | None:
+    """GPS position stored in a photo's EXIF data by the phone camera, if any."""
+    try:
+        from PIL import Image
+        with Image.open(path) as im:
+            gps = im.getexif().get_ifd(0x8825)
+    except Exception:
+        return None
+    if not gps or 2 not in gps or 4 not in gps:
+        return None
+
+    def deg(v):
+        d, m, s = (float(x) for x in v)
+        return d + m / 60 + s / 3600
+
+    try:
+        lat, lon = deg(gps[2]), deg(gps[4])
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+    if str(gps.get(1, "N")).upper().startswith("S"):
+        lat = -lat
+    if str(gps.get(3, "E")).upper().startswith("W"):
+        lon = -lon
+    if (lat, lon) == (0.0, 0.0) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return lat, lon
+
+
+def media_location(path) -> tuple | None:
+    """Location stamp of a phone photo (EXIF) or video (MP4/MOV metadata)."""
+    suffix = Path(path).suffix.lower()
+    if suffix in (".mp4", ".mov", ".m4v", ".3gp"):
+        return video_location(path)
+    return image_location(path)

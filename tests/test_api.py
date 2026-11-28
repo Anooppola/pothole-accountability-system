@@ -152,3 +152,46 @@ def test_dashboard_counts_resighted_pothole_once(client):
                      "VALUES (?, ?, ?, 'Not repaired', ?, ?)", (v1, v2, p1, p2, db.now()))
     k = client.get("/api/dashboard", headers=H(et)).json()["kpis"]
     assert k["open_potholes"] == 1 and k["failed_repairs"] == 1
+
+
+def _jpg_with_gps(lat, lon):
+    from PIL import Image
+    im = Image.new("RGB", (64, 48), (90, 90, 90))
+    exif = Image.Exif()
+    to_dms = lambda v: (float(int(v)), float(int((v % 1) * 60)), round(((v * 60) % 1) * 60, 4))
+    exif[0x8825] = {1: "N", 2: to_dms(lat), 3: "E", 4: to_dms(lon)}
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", exif=exif)
+    return buf.getvalue()
+
+
+def test_complaint_video_without_coordinates_uses_video_location(client):
+    ct = citizen_token(client)
+    mp4 = b"\x00" * 500 + b"\xa9xyz\x00\x12\x15\xc7+12.9352+077.6245/" + b"\x00" * 500
+    r = client.post("/api/complaints", headers=H(ct), files={"photo": ("demo_road.mp4", io.BytesIO(mp4), "video/mp4")},
+                    data={"severity": "Critical"})
+    assert r.status_code == 200, r.text
+    assert r.json()["latitude"] == pytest.approx(12.9352) and r.json()["longitude"] == pytest.approx(77.6245)
+    c = client.get("/api/my/complaints", headers=H(ct)).json()[0]
+    assert c["source_type"] == "video"
+
+
+def test_complaint_photo_exif_gps(client):
+    ct = citizen_token(client)
+    r = client.post("/api/complaints", headers=H(ct), files={"photo": ("p.jpg", io.BytesIO(_jpg_with_gps(12.9716, 77.5946)), "image/jpeg")})
+    assert r.status_code == 200, r.text
+    assert r.json()["latitude"] == pytest.approx(12.9716, abs=1e-3)
+
+
+def test_complaint_without_any_location_is_rejected_clearly(client):
+    ct = citizen_token(client)
+    r = client.post("/api/complaints", headers=H(ct), files={"photo": ("demo_road.mp4", io.BytesIO(b"\x00" * 300), "video/mp4")})
+    assert r.status_code == 400 and "No location found" in r.json()["detail"]
+    assert list((config.UPLOAD_DIR).iterdir()) == []          # rejected upload is not kept
+
+
+def test_complaint_bad_coordinates(client):
+    ct = citizen_token(client)
+    r = client.post("/api/complaints", headers=H(ct), files={"photo": ("p.jpg", io.BytesIO(JPG), "image/jpeg")},
+                    data={"latitude": "123", "longitude": "77.5"})
+    assert r.status_code == 400
