@@ -229,3 +229,18 @@ def test_wrong_otp_attempts_are_limited(client):
         client.post("/api/auth/otp/verify", json={"phone": "9876543210", "otp": "000000x"})
     r = client.post("/api/auth/otp/verify", json={"phone": "9876543210", "otp": "000000x"})
     assert "Too many" in r.json()["detail"]
+
+
+def test_staff_login_ignores_pasted_spaces(client):
+    for emp, pw in [("ENG-1", "engineer-pass "), (" eng-1", " engineer-pass"), ("ENG-1​", "﻿engineer-pass\n")]:
+        r = client.post("/api/auth/staff/login", json={"employee_id": emp, "password": pw})
+        assert r.status_code == 200, (emp, pw, r.text)
+    assert client.post("/api/auth/staff/login", json={"employee_id": "ENG-1", "password": "engineer-pas"}).status_code == 400
+
+
+def test_reset_password_logs_out_old_sessions(client):
+    old = staff_token(client, "ENG-1", "engineer-pass")
+    auth.reset_password("eng-1", "brand-new-pass")
+    assert client.get("/api/me", headers=H(old)).status_code == 401
+    assert client.post("/api/auth/staff/login", json={"employee_id": "ENG-1", "password": "engineer-pass"}).status_code == 400
+    staff_token(client, "ENG-1", "brand-new-pass")

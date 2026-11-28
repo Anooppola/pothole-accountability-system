@@ -76,6 +76,14 @@ def demo_otp() -> bool:
     return os.getenv("DEMO_OTP", "1") == "1"
 
 
+INVISIBLE = "\u200b\u200c\u200d\u2060\ufeff"
+
+
+def clean(text: str) -> str:
+    """Remove spaces / invisible characters that sneak in when copy-pasting (start and end only)."""
+    return (text or "").strip().strip(INVISIBLE).strip()
+
+
 def _sha(s: str) -> str:
     return hashlib.sha256(s.encode()).hexdigest()
 
@@ -197,20 +205,21 @@ def confirm_phone_change(user_id: int, new_phone: str, code: str) -> dict:
 def create_staff(employee_id: str, name: str, role: str, password: str, ward: str = None) -> int:
     if role not in STAFF_ROLES:
         raise AuthError(f"Role must be one of {STAFF_ROLES}")
+    password = clean(password)
     if len(password) < 8:
         raise AuthError("Password must have at least 8 characters")
     with db.connect() as conn:
         cur = conn.execute(
             "INSERT INTO users (role, name, employee_id, password_hash, ward, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (role, name, employee_id.strip().upper(), hash_password(password), ward, db.now()))
+            (role, name, clean(employee_id).upper(), hash_password(password), ward, db.now()))
         return cur.lastrowid
 
 
 def staff_login(employee_id: str, password: str) -> dict:
     with db.connect() as conn:
         user = conn.execute("SELECT * FROM users WHERE employee_id = ? AND active = 1",
-                            ((employee_id or "").strip().upper(),)).fetchone()
-    if user is None or not verify_password(password or "", user["password_hash"]):
+                            (clean(employee_id).upper(),)).fetchone()
+    if user is None or not verify_password(clean(password), user["password_hash"]):
         raise AuthError("Wrong employee ID or password")
     return _new_session(user["id"])
 
@@ -248,6 +257,19 @@ def get_user(user_id: int) -> dict | None:
         r = conn.execute("SELECT id, role, name, phone, email, area, employee_id, ward, active, created_at FROM users WHERE id = ?",
                          (user_id,)).fetchone()
     return dict(r) if r else None
+
+
+def reset_password(employee_id: str, new_password: str):
+    new_password = clean(new_password)
+    if len(new_password) < 8:
+        raise AuthError("Password must have at least 8 characters")
+    with db.connect() as conn:
+        cur = conn.execute("UPDATE users SET password_hash = ? WHERE employee_id = ?",
+                           (hash_password(new_password), clean(employee_id).upper()))
+        if cur.rowcount == 0:
+            raise AuthError(f"No staff account {employee_id}")
+        conn.execute("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE employee_id = ?)",
+                     (clean(employee_id).upper(),))
 
 
 def list_staff(role: str = None) -> list:

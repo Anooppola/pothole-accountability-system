@@ -3,6 +3,8 @@
     python -m api.seed --demo                  # three demo accounts (prints their passwords)
     python -m api.seed EMP_ID "Full Name" engineer|admin|contractor [--ward "Ward 169"]
                                                # one real account; asks for the password
+    python -m api.seed --reset EMP_ID          # set a new password for an existing account
+    python -m api.seed --list                  # show all staff accounts
 """
 import argparse
 import getpass
@@ -22,8 +24,18 @@ def main():
     ap.add_argument("role", nargs="?", choices=auth.STAFF_ROLES)
     ap.add_argument("--ward")
     ap.add_argument("--demo", action="store_true")
+    ap.add_argument("--reset", metavar="EMP_ID")
+    ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
     auth.init_db()
+    if a.list:
+        for s in auth.list_staff():
+            print(f"{s['role']:<11} {s['employee_id']:<14} {s['name']}{'' if s['active'] else '  (disabled)'}")
+        return
+    if a.reset:
+        auth.reset_password(a.reset, getpass.getpass(f"New password for {a.reset.upper()} (min 8 characters): "))
+        print(f"Password changed for {a.reset.upper()}")
+        return
     if a.demo:
         existing = {s["employee_id"] for s in auth.list_staff()}
         for emp, name, role, ward in DEMO:

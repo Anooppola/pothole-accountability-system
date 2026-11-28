@@ -91,7 +91,7 @@ function StaffLogin() {
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault(); setErr(""); setBusy(true);
-    try { login(await api("/api/auth/staff/login", { method: "POST", body: { employee_id: emp, password: pw } })); }
+    try { login(await api("/api/auth/staff/login", { method: "POST", body: { employee_id: emp.trim(), password: pw.trim() } })); }
     catch (e2) { setErr(e2.message); } finally { setBusy(false); }
   };
   return (
