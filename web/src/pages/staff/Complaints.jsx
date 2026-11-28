@@ -13,6 +13,7 @@ const TABS = [
   ["awaitingCheck", ["Resolved"]],
   ["closedTab", ["Closed"]],
   ["duplicateTab", ["Duplicate"]],
+  ["escalatedTab", "escalated"],
 ];
 const CONTRACTOR_TABS = [["all", null], ["toDo", ["Assigned", "Reopened"]], ["inProgress", ["In Repair"]], ["doneTab", ["Resolved", "Closed"]]];
 
@@ -25,6 +26,8 @@ export function StatusChip({ status }) {
   const { t } = useLang();
   return <span className={`chip ${STATUS_CLASS[status] || "neutral"}`}>{t(`st.${status}`)}</span>;
 }
+
+const matches = (c, st) => (st === "escalated" ? !!c.escalation : !st || st.includes(c.status));
 
 export default function Complaints() {
   const { t } = useLang();
@@ -39,12 +42,12 @@ export default function Complaints() {
   const tabs = official ? TABS : CONTRACTOR_TABS;
 
   const counts = useMemo(() => Object.fromEntries(tabs.map(([k, st]) =>
-    [k, (list || []).filter((c) => !st || st.includes(c.status)).length])), [list, tabs]);
+    [k, (list || []).filter((c) => matches(c, st)).length])), [list, tabs]);
   const rows = useMemo(() => {
     const st = tabs.find(([k]) => k === tab)?.[1];
     const needle = q.trim().toLowerCase();
     return (list || [])
-      .filter((c) => !st || st.includes(c.status))
+      .filter((c) => matches(c, st))
       .filter((c) => !needle || [c.complaint_id, c.location_label, c.citizen_name, c.assignment?.contractor_name]
         .some((v) => (v || "").toLowerCase().includes(needle)))
       .sort((a, b) => (b.overdue - a.overdue) || b.updated_at.localeCompare(a.updated_at));
@@ -79,7 +82,8 @@ export default function Complaints() {
                 <td>{c.location_label || <span className="muted">{c.latitude?.toFixed(5)}, {c.longitude?.toFixed(5)}</span>}
                   {c.duplicate_count > 0 && <div className="muted">+{c.duplicate_count} {t("moreReports")}</div>}</td>
                 <td><Sev level={c.severity} /></td>
-                <td><StatusChip status={c.status} />{c.overdue && <div><span className="chip Critical" style={{ marginTop: 4 }}>{t("overdue")}</span></div>}</td>
+                <td><StatusChip status={c.status} />{c.overdue && <div><span className="chip Critical" style={{ marginTop: 4 }}>{t("overdue")}</span></div>}
+                  {c.escalation && <div><span className="chip Critical" style={{ marginTop: 4 }}>↑ {c.escalation.to}</span></div>}</td>
                 <td>{c.assignment?.contractor_name || <span className="muted">—</span>}
                   {c.assignment?.due_date && <div className="muted">{t("due")} {c.assignment.due_date}</div>}</td>
               </tr>
@@ -119,6 +123,7 @@ function ComplaintPanel({ id, onClose, onChanged }) {
           {c.overdue && <span className="chip Critical">{t("overdue")}</span>}
           {c.reopened_count > 0 && <span className="chip neutral">{t("reopenedTimes")}: {c.reopened_count}</span>}</div>
         {toast && <div className="success" role="status">✓ {toast}</div>}
+        {c.escalation && <div className="esc"><b>↑ {t("escalatedTo")} {c.escalation.to}</b> · {c.escalation.reason}</div>}
 
         <NextStep c={c} onDone={done} />
 
@@ -128,6 +133,8 @@ function ComplaintPanel({ id, onClose, onChanged }) {
             <a href={`https://www.google.com/maps?q=${c.latitude},${c.longitude}`} target="_blank" rel="noreferrer">
               {c.location_label || `${c.latitude?.toFixed(5)}, ${c.longitude?.toFixed(5)}`} ↗</a></div>
           <div className="kv"><span>{t("citizenReports")}</span><b>{1 + (c.duplicate_count || 0)}</b></div>
+          <div className="kv"><span>{t("ward")}</span><span>{c.ward}</span></div>
+          <div className="kv"><span>{t("estCost")}</span><span>₹{c.estimate.cost.toLocaleString("en-IN")} <span className="muted">({t("typicalSize")} {c.estimate.area_m2} m²)</span></span></div>
           {c.links.length > 0 && <div className="kv"><span>{t("aiMatch")}</span><span>{c.links.map((l) => `${l.pothole_id} (${l.distance_m} m)`).join(", ")}</span></div>}
           {c.assignment && <div className="kv"><span>{t("contractor")}</span>
             <span>{c.assignment.contractor_name}{c.assignment.due_date ? ` · ${t("due")} ${c.assignment.due_date}` : ""}</span></div>}

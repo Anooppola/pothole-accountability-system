@@ -21,6 +21,8 @@ export default function Dashboard() {
     { l: t("p1"), v: k.p1_urgent, s: t("p1Sub"), c: "#B42318" },
     { l: t("verifiedFixed"), v: k.verified_repaired, s: t("verifiedSub"), c: "#15803D" },
     { l: t("failed"), v: k.failed_repairs, s: t("failedSub"), c: "#B54708" },
+    { l: t("estBudget"), v: `₹${Math.round(k.budget).toLocaleString("en-IN")}`, s: t("placeholderRates") },
+    { l: t("escalatedTab"), v: k.escalated, s: t("escalatedSub"), c: k.escalated ? "#B42318" : undefined },
   ];
   return (<>
     <div className="spread">
@@ -52,7 +54,7 @@ export default function Dashboard() {
               <Prio priority={p.priority} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 600 }}>{p.id}</div>
-                <div className="muted" style={{ fontSize: 12 }}>{t(p.severity)}{p.area_m2 ? ` · ≈${p.area_m2} m²` : ""} · {p.authority || "—"}{p.citizen_reports ? ` · ${p.citizen_reports} ${t("reports")}` : ""}</div>
+                <div className="muted" style={{ fontSize: 12 }}>{t(p.severity)}{p.area_m2 ? ` · ≈${p.area_m2} m²` : ""} · ₹{p.estimate.cost.toLocaleString("en-IN")} · {p.authority || "—"}{p.citizen_reports ? ` · ${p.citizen_reports} ${t("reports")}` : ""}</div>
               </div>
               <Sev level={p.severity} />
             </div>

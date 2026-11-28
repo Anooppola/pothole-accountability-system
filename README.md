@@ -122,6 +122,12 @@ uvicorn api.main:app --port 8000   # open http://localhost:8000
 | Ward engineer / Admin | employee ID + password | dashboard map, priority queue, upload survey videos (+ GPX), approve or reject AI detections, assign contractors, run re-inspection |
 | Contractor | employee ID + password | see assigned jobs, upload the after-repair photo |
 
+More pages: **/public** (open road report, no login), **/s/analytics** (charts + ward PDF report).
+Roles: `engineer`, `senior` (gets escalations), `admin`, `contractor` – e.g. `python -m api.seed SEN-01 "Name" senior`.
+Citizen Telegram alerts need only `TELEGRAM_BOT_TOKEN` in `.env`. Repair rates (`config/repair_rates.json`) and
+ward areas (`config/wards.json`) are **samples** – replace them with official data.
+Browser tests: `tests_ui/run_all.sh` (needs `pip install playwright && python -m playwright install chromium`).
+
 For development with live reload, run `npm run dev` in `web/` (opens :5173, forwards `/api` to :8000).
 Add a real staff account with `python -m api.seed EMP_ID "Name" engineer --ward "Ward 169"`.
 

@@ -21,7 +21,7 @@ export default function Login() {
         </div>
         {tab === "citizen" ? <CitizenLogin /> : <StaffLogin />}
       </div>
-      <div className="foot">{t("university")}</div>
+      <div className="foot"><a href="/public">{t("viewPublic")} →</a><br />{t("university")}</div>
     </div>
   );
 }

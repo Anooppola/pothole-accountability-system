@@ -123,7 +123,7 @@ def get(cid: str) -> dict | None:
 _last_run = {"t": 0.0}
 
 
-def run_if_due(min_interval_s: int = 60):
+def run_if_due(min_interval_s: int = 5):
     if time.time() - _last_run["t"] >= min_interval_s:
         _last_run["t"] = time.time()
         try:

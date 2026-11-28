@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api.js";
 import MapPicker from "../../components/MapPicker.jsx";
+import Nearby from "../../components/Nearby.jsx";
 import { Icon } from "../../components/ui.jsx";
 import { useLang } from "../../i18n.jsx";
 import { CitizenShell } from "./Home.jsx";
@@ -120,6 +121,7 @@ export default function Report() {
             : <div className="muted">{t("locFromFile")}</div>}
         </fieldset>
 
+        {haveLoc && <Nearby lat={la} lon={lo} radius={100} title={t("alreadyReported")} compact />}
         <div className="field">
           <label htmlFor="label">{t("locationLabel")}</label>
           <input id="label" className="input" value={label} onChange={(e) => setLabel(e.target.value)} />

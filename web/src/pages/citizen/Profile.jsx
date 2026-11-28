@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, useAuth } from "../../api.js";
 import { initials, maskPhone } from "../../components/ProfileMenu.jsx";
 import { LangToggle } from "../../components/ui.jsx";
@@ -45,6 +45,8 @@ export default function Profile() {
         </form>
 
         <PhoneChange />
+
+        <TelegramAlerts />
 
         <div className="card stack">
           <div className="section-title">{t("preferences")}</div>
@@ -109,6 +111,30 @@ function PhoneChange() {
       )}
       {err && <div className="error" role="alert">{err}</div>}
       {ok && <div className="success" role="status">{ok}</div>}
+    </div>
+  );
+}
+
+
+function TelegramAlerts() {
+  const { t } = useLang();
+  const [st, setSt] = useState(null);
+  const load = () => api("/api/me/telegram").then(setSt).catch(() => setSt({ configured: false }));
+  useEffect(() => { load(); }, []);
+  if (!st) return null;
+  return (
+    <div className="card stack">
+      <div className="section-title">{t("telegramAlerts")}</div>
+      <div className="muted">{t("telegramSub")}</div>
+      {!st.configured && <div className="notice">{t("telegramNotSetUp")}</div>}
+      {st.configured && st.linked && (
+        <div className="kv"><span className="chip ok">{t("telegramOn")}</span>
+          <button className="btn secondary small" onClick={() => api("/api/me/telegram", { method: "DELETE" }).then(setSt)}>{t("turnOff")}</button></div>)}
+      {st.configured && !st.linked && st.link_url && (<>
+        <a className="btn" href={st.link_url} target="_blank" rel="noreferrer">{t("connectTelegram")}</a>
+        <div className="muted">{t("telegramSteps")}</div>
+        <button className="btn secondary small" style={{ alignSelf: "flex-start" }} onClick={load}>{t("checkAgain")}</button>
+      </>)}
     </div>
   );
 }

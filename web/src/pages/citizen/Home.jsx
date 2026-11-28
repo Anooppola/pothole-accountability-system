@@ -1,5 +1,7 @@
 import { Link, NavLink } from "react-router-dom";
 import { useAuth, useData } from "../../api.js";
+import Bell from "../../components/Bell.jsx";
+import Nearby from "../../components/Nearby.jsx";
 import ProfileMenu from "../../components/ProfileMenu.jsx";
 import { Icon, LangToggle, Progress, Sev } from "../../components/ui.jsx";
 import { useLang } from "../../i18n.jsx";
@@ -12,7 +14,7 @@ export function CitizenShell({ children }) {
     <div className="mobile">
       <div className="topbar">
         <div><div className="muted">{t("hello")}</div><div style={{ fontSize: 20, fontWeight: 700 }}>{user?.name}</div></div>
-        <div className="top-actions"><LangToggle /><ProfileMenu /></div>
+        <div className="top-actions"><LangToggle /><Bell /><ProfileMenu /></div>
       </div>
       <div className="mobile-body">{children}</div>
       <nav className="bottom-nav" aria-label="Main">
@@ -41,6 +43,7 @@ export default function CitizenHome() {
         <Icon.pin width="16" height="16" style={{ color: gps.pos ? "#15803D" : "#B54708" }} />
         {gps.pos ? `${t("gpsOn")} · ${gps.pos.lat.toFixed(5)}, ${gps.pos.lon.toFixed(5)}` : gps.error ? t("gpsOff") : t("gpsWait")}
       </div>
+      {gps.pos && <Nearby lat={gps.pos.lat} lon={gps.pos.lon} radius={500} compact />}
       <div style={{ fontSize: 16, fontWeight: 700 }}>{t("myComplaints")}</div>
       {err && <div className="error">{err}</div>}
       {list && list.length === 0 && <div className="card muted">{t("noComplaints")}</div>}

@@ -12,6 +12,8 @@ import Videos from "./pages/staff/Videos.jsx";
 import Review from "./pages/staff/Review.jsx";
 import Complaints from "./pages/staff/Complaints.jsx";
 import Reinspect from "./pages/staff/Reinspect.jsx";
+import Analytics from "./pages/staff/Analytics.jsx";
+import Public from "./pages/Public.jsx";
 
 const homeFor = (u) => (u.role === "citizen" ? "/c" : u.role === "contractor" ? "/s/complaints" : "/s");
 
@@ -26,9 +28,10 @@ export default function App() {
   const { user } = useAuth();
   const { t } = useLang();
   if (user === undefined) return <p className="muted" style={{ padding: 24 }}>{t("loading")}</p>;
-  const officials = ["engineer", "admin"];
+  const officials = ["engineer", "senior", "admin"];
   return (
     <Routes>
+      <Route path="/public" element={<Public />} />
       <Route path="/login" element={user ? <Navigate to={homeFor(user)} replace /> : <Login />} />
       <Route path="/c" element={<Guard roles={["citizen"]}><CitizenHome /></Guard>} />
       <Route path="/c/report" element={<Guard roles={["citizen"]}><Report /></Guard>} />
@@ -40,6 +43,7 @@ export default function App() {
         <Route path="review" element={<Guard roles={officials}><Review /></Guard>} />
         <Route path="complaints" element={<Complaints />} />
         <Route path="reinspect" element={<Guard roles={officials}><Reinspect /></Guard>} />
+        <Route path="analytics" element={<Guard roles={officials}><Analytics /></Guard>} />
       </Route>
       <Route path="*" element={<Navigate to={user ? homeFor(user) : "/login"} replace />} />
     </Routes>
