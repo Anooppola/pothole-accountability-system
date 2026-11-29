@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api.js";
 import MapPicker from "../../components/MapPicker.jsx";
+import DuplicateCheck from "../../components/DuplicateCheck.jsx";
 import Nearby from "../../components/Nearby.jsx";
 import { Icon } from "../../components/ui.jsx";
 import { useLang } from "../../i18n.jsx";
@@ -61,9 +62,21 @@ export default function Report() {
 
   if (done) return (
     <CitizenShell>
+      <Toast done={done} />
       <div className="narrow stack">
-        <div className="success" role="status"><b>{t("submitted")}: {done.complaint_id}</b></div>
-        {done.duplicate && <div className="notice">{t("duplicateMsg")}</div>}
+        {done.duplicate ? (
+          <div className="dup-warn strong" role="alert">
+            <div className="dup-title">⚠ {t("dupDetected")}</div>
+            <div>{t("dupAddedTo")} <b>{done.complaint_id}</b>{done.duplicate_reason ? ` (${done.duplicate_reason})` : ""}.</div>
+            <div>{t("duplicateMsg")}</div>
+          </div>
+        ) : <div className="success" role="status"><b>{t("submitted")}: {done.complaint_id}</b></div>}
+        {done.possible_duplicate_of && (
+          <div className="dup-warn" role="status">
+            <div className="dup-title">⚠ {t("dupMaybe")}</div>
+            <div>{t("dupPossibleText")} <b>{done.possible_duplicate_of}</b> ({done.possible_reason}). {t("dupStaffCheck")}</div>
+          </div>
+        )}
         <button className="btn" onClick={() => nav(`/c/complaint/${done.complaint_id}`)}>{t("timeline")}</button>
         <button className="btn secondary" onClick={() => nav("/c")}>{t("home")}</button>
       </div>
@@ -121,6 +134,7 @@ export default function Report() {
             : <div className="muted">{t("locFromFile")}</div>}
         </fieldset>
 
+        <DuplicateCheck file={file} lat={haveLoc ? la : NaN} lon={haveLoc ? lo : NaN} />
         {haveLoc && <Nearby lat={la} lon={lo} radius={100} title={t("alreadyReported")} compact />}
         <div className="field">
           <label htmlFor="label">{t("locationLabel")}</label>
@@ -130,5 +144,22 @@ export default function Report() {
         <button className="btn block" disabled={busy}>{busy ? t("submitting") : t("submit")}</button>
       </form>
     </CitizenShell>
+  );
+}
+
+
+function Toast({ done }) {
+  const { t } = useLang();
+  const [show, setShow] = useState(true);
+  useEffect(() => { const h = setTimeout(() => setShow(false), 7000); return () => clearTimeout(h); }, []);
+  if (!show) return null;
+  const warn = done.duplicate || done.possible_duplicate_of;
+  return (
+    <div className={`toast${warn ? " warn" : ""}`} role="status" aria-live="polite">
+      <span>{done.duplicate ? `⚠ ${t("dupDetected")} – ${t("dupAddedTo")} ${done.complaint_id}`
+        : done.possible_duplicate_of ? `⚠ ${t("submitted")}: ${done.complaint_id} – ${t("dupMaybe")} (${done.possible_duplicate_of})`
+        : `✓ ${t("submitted")}: ${done.complaint_id}`}</span>
+      <button onClick={() => setShow(false)} aria-label={t("close")}>×</button>
+    </div>
   );
 }

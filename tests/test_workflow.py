@@ -1,5 +1,6 @@
 """Complaint workflow: every allowed and forbidden step, for every role."""
 import io
+import os
 from datetime import date, timedelta
 
 import pytest
@@ -24,7 +25,7 @@ def ctx(client):
 
 
 def new_complaint(x, lat="12.93"):
-    r = x["c"].post("/api/complaints", headers=H(x["citizen"]), files={"photo": ("p.jpg", io.BytesIO(JPG), "image/jpeg")},
+    r = x["c"].post("/api/complaints", headers=H(x["citizen"]), files={"photo": ("p.jpg", io.BytesIO(JPG + os.urandom(16)), "image/jpeg")},
                     data={"latitude": lat, "longitude": "77.58", "severity": "Moderate"})
     assert r.status_code == 200, r.text
     return r.json()["complaint_id"]

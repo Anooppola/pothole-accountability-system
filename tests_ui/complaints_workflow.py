@@ -5,6 +5,22 @@ import sys
 from datetime import date, timedelta
 
 from PIL import Image
+import numpy as np
+
+_n = [0]
+
+
+def fresh_photo(out):
+    _n[0] += 1
+    rng = np.random.default_rng(1000 + _n[0])
+    arr = np.clip(rng.normal(110, 30, (480, 640, 3)), 0, 255).astype("uint8")
+    for _ in range(4):                                  # dark / light patches in different places -> different photos
+        y, x = int(rng.integers(0, 380)), int(rng.integers(0, 520))
+        h, w = int(rng.integers(60, 200)), int(rng.integers(80, 260))
+        arr[y:y + h, x:x + w] = arr[y:y + h, x:x + w] // 3 if rng.random() < 0.5 else 230
+    path = f"{out}/photo_{_n[0]}.jpg"
+    Image.fromarray(arr).save(path, "JPEG")
+    return path
 from playwright.sync_api import expect, sync_playwright
 
 BASE = "http://127.0.0.1:8010"
@@ -17,7 +33,7 @@ def check(name, fn):
         fn()
         results.append(("PASS", name))
     except Exception as e:  # keep going, report everything
-        results.append(("FAIL", f"{name}: {str(e).splitlines()[0][:200]}"))
+        results.append(("FAIL", f"{name}: {(str(e).splitlines() or [repr(e)])[0][:200]}"))
 
 
 def jpg(path, color):
@@ -61,19 +77,19 @@ def citizen_login(p, phone, name):
 
 def report(p, lat, lon, sev="Critical"):
     p.goto(f"{BASE}/c/report")
-    p.locator("#photo").set_input_files(PHOTO)
+    p.locator("#photo").set_input_files(fresh_photo(OUT))
     p.get_by_role("radio", name=sev).click()
     p.get_by_label("Latitude", exact=True).fill(lat)
     p.get_by_label("Longitude", exact=True).fill(lon)
     p.get_by_role("button", name="Submit complaint").click()
-    expect(p.get_by_text("Complaint registered")).to_be_visible()
+    expect(p.locator(".success")).to_contain_text("Complaint registered")
     return re.search(r"CMP-\d+-\d+", p.locator(".success").inner_text()).group(0)
 
 
 def open_row(p, cid, tab):
     p.goto(f"{BASE}/s/complaints")
     p.get_by_role("tab", name=re.compile(f"^{tab}")).click()
-    p.get_by_role("row", name=re.compile(cid)).click()
+    p.get_by_role("row", name=re.compile("^" + cid)).click()
     expect(p.locator("aside.panel")).to_contain_text(cid)
 
 

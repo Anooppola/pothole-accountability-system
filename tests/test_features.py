@@ -2,6 +2,7 @@
 citizen alerts (in-app + Telegram) and "me too"."""
 import io
 import json
+import os
 from datetime import date, timedelta
 
 import pytest
@@ -27,7 +28,8 @@ def x(client, monkeypatch):
 
 
 def report(x, lat="12.9300", lon="77.5800", sev="Critical", who="cit"):
-    r = x["c"].post("/api/complaints", headers=H(x[who]), files={"photo": ("p.jpg", io.BytesIO(JPG), "image/jpeg")},
+    photo = JPG + os.urandom(16)                     # a different photo for every report (same file = duplicate)
+    r = x["c"].post("/api/complaints", headers=H(x[who]), files={"photo": ("p.jpg", io.BytesIO(photo), "image/jpeg")},
                     data={"latitude": lat, "longitude": lon, "severity": sev})
     assert r.status_code == 200, r.text
     return r.json()["complaint_id"]
