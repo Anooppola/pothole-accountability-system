@@ -14,6 +14,7 @@ const TABS = [
   ["closedTab", ["Closed"]],
   ["duplicateTab", ["Duplicate"]],
   ["escalatedTab", "escalated"],
+  ["possibleDupTab", "possibleDup"],
 ];
 const CONTRACTOR_TABS = [["all", null], ["toDo", ["Assigned", "Reopened"]], ["inProgress", ["In Repair"]], ["doneTab", ["Resolved", "Closed"]]];
 
@@ -27,7 +28,8 @@ export function StatusChip({ status }) {
   return <span className={`chip ${STATUS_CLASS[status] || "neutral"}`}>{t(`st.${status}`)}</span>;
 }
 
-const matches = (c, st) => (st === "escalated" ? !!c.escalation : !st || st.includes(c.status));
+const matches = (c, st) => (st === "escalated" ? !!c.escalation : st === "possibleDup" ? !!c.possible_duplicate_of
+  : !st || st.includes(c.status));
 
 export default function Complaints() {
   const { t } = useLang();
@@ -83,7 +85,8 @@ export default function Complaints() {
                   {c.duplicate_count > 0 && <div className="muted">+{c.duplicate_count} {t("moreReports")}</div>}</td>
                 <td><Sev level={c.severity} /></td>
                 <td><StatusChip status={c.status} />{c.overdue && <div><span className="chip Critical" style={{ marginTop: 4 }}>{t("overdue")}</span></div>}
-                  {c.escalation && <div><span className="chip Critical" style={{ marginTop: 4 }}>↑ {c.escalation.to}</span></div>}</td>
+                  {c.escalation && <div><span className="chip Critical" style={{ marginTop: 4 }}>↑ {c.escalation.to}</span></div>}
+                  {c.possible_duplicate_of && <div><span className="chip Moderate" style={{ marginTop: 4 }}>⚠ {t("possibleDupOf")} {c.possible_duplicate_of}</span></div>}</td>
                 <td>{c.assignment?.contractor_name || <span className="muted">—</span>}
                   {c.assignment?.due_date && <div className="muted">{t("due")} {c.assignment.due_date}</div>}</td>
               </tr>
@@ -124,6 +127,7 @@ function ComplaintPanel({ id, onClose, onChanged }) {
           {c.reopened_count > 0 && <span className="chip neutral">{t("reopenedTimes")}: {c.reopened_count}</span>}</div>
         {toast && <div className="success" role="status">✓ {toast}</div>}
         {c.escalation && <div className="esc"><b>↑ {t("escalatedTo")} {c.escalation.to}</b> · {c.escalation.reason}</div>}
+        {c.possible_duplicate_of && <DupFlag c={c} onDone={done} />}
 
         <NextStep c={c} onDone={done} />
 
@@ -300,5 +304,31 @@ function ReasonForm({ label, button, required, busy, onSubmit, onCancel }) {
       <div className="row"><button className="btn small" disabled={busy || (required && !text.trim())}>{button}</button>
         <button type="button" className="btn secondary small" onClick={onCancel}>{t("cancel")}</button></div>
     </form>
+  );
+}
+
+
+function DupFlag({ c, onDone }) {
+  const { t } = useLang();
+  const [, setParams] = useSearchParams();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const official = (c.actions || []).includes("duplicate") || (c.actions || []).includes("review");
+  const run = async (fn, msg) => { setBusy(true); setErr(""); try { onDone(await fn(), msg); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
+  return (
+    <div className="dup-warn" role="status">
+      <div className="dup-title">⚠ {t("possibleDupOf")} {c.possible_duplicate_of}</div>
+      <div>{c.possible_duplicate_reason}</div>
+      <div className="row">
+        <button className="btn secondary small" onClick={() => setParams({ id: c.possible_duplicate_of })}>{t("openOriginal")}</button>
+        {official && (c.actions || []).includes("duplicate") && (
+          <button className="btn small" disabled={busy} onClick={() => run(() => api(`/api/complaints/${c.complaint_id}/action`,
+            { method: "POST", body: { action: "duplicate", notes: c.possible_duplicate_of } }), t("doneDuplicate"))}>
+            {t("mergeInto")} {c.possible_duplicate_of}</button>)}
+        {official && <button className="btn secondary small" disabled={busy} onClick={() => run(() =>
+          api(`/api/complaints/${c.complaint_id}/not-duplicate`, { method: "POST" }), t("doneNotDup"))}>{t("notDupBtn")}</button>}
+      </div>
+      {err && <div className="error">{err}</div>}
+    </div>
   );
 }

@@ -6,6 +6,7 @@ development run `npm run dev` in web/ (it proxies /api to this server).
 """
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date
 from contextlib import asynccontextmanager
@@ -19,7 +20,7 @@ from pydantic import BaseModel
 
 import os
 
-from src import complaints, config, db, insights, matching, privacy, reinspect
+from src import complaints, config, db, dedup, insights, matching, privacy, reinspect
 from src.geo import haversine_m
 from src.geo import media_location
 from src.geotag import geotag_video
@@ -48,6 +49,8 @@ def init_all():
     notify.init_db()
     escalation.init_db()
     notify.register()
+    dedup.init_db()
+    dedup.backfill()
 
 
 @asynccontextmanager
@@ -255,16 +258,47 @@ def create_complaint(photo: UploadFile = File(...), latitude: float | None = For
     if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
         (config.ROOT / path).unlink(missing_ok=True)
         raise HTTPException(400, "Latitude must be between -90 and 90 and longitude between -180 and 180")
+    fp = dedup.fingerprint(config.ROOT / path)          # before blurring, so re-uploads of one photo match
+    matches = dedup.find_matches(fp, latitude, longitude)
     if not is_video:
         privacy.anonymize_file(config.ROOT / path)
-    res = complaints.register_complaint(user["name"], user["phone"], latitude, longitude, severity,
-                                        "video" if is_video else "photo", path, location_label or None)
+    source = "video" if is_video else "photo"
+    top = matches[0] if matches else None
+    if top and top["level"] == "duplicate":
+        res = complaints.add_duplicate_report(top["complaint_id"], source, path, top["reason"])
+    else:
+        res = complaints.register_complaint(user["name"], user["phone"], latitude, longitude, severity,
+                                            source, path, location_label or None)
+    dedup.store_fingerprint(path, fp)
+    if top and top["level"] == "possible" and not res.get("is_duplicate"):
+        dedup.flag_possible(res["complaint_id"], top)
     with db.connect() as conn:
         conn.execute("INSERT OR IGNORE INTO complaint_followers (complaint_id, user_id) VALUES (?, ?)",
                      (res["complaint_id"], user["id"]))
     matching.link_complaints()
-    return {"complaint_id": res["complaint_id"], "duplicate": bool(res.get("is_duplicate")),
+    dup = bool(res.get("is_duplicate"))
+    return {"complaint_id": res["complaint_id"], "duplicate": dup,
+            "duplicate_reason": (top["reason"] if dup and top else ("within 15 m" if dup else None)),
+            "possible_duplicate_of": top["complaint_id"] if (top and not dup) else None,
+            "possible_reason": top["reason"] if (top and not dup) else None,
             "latitude": latitude, "longitude": longitude}
+
+
+@app.post("/api/complaints/check")
+def check_duplicate(photo: UploadFile = File(...), latitude: float | None = Form(None), longitude: float | None = Form(None),
+                    user: dict = Depends(citizen_only)):
+    """Before submitting: does this photo / place match a complaint that is already open?"""
+    tmp = save_upload(photo, IMAGE_EXT | VIDEO_EXT, "check")
+    try:
+        fp = dedup.fingerprint(config.ROOT / tmp)
+        if latitude is None or longitude is None:
+            loc = media_location(config.ROOT / tmp)
+            latitude, longitude = loc if loc else (None, None)
+    finally:
+        (config.ROOT / tmp).unlink(missing_ok=True)
+    with db.connect() as conn:
+        mine = {r["complaint_id"] for r in conn.execute("SELECT complaint_id FROM complaint_followers WHERE user_id = ?", (user["id"],))}
+    return [{**m, "following": m["complaint_id"] in mine} for m in dedup.find_matches(fp, latitude, longitude)]
 
 
 @app.get("/api/my/complaints")
@@ -356,13 +390,44 @@ ACTION_NOTES = {"review": "Marked under review", "duplicate": "Marked as duplica
                 "reopen": "Reopened by BBMP", "restore": "Not a duplicate – restored"}
 
 
+@app.post("/api/complaints/{cid}/not-duplicate")
+def dismiss_duplicate_flag(cid: str, user: dict = Depends(staff)):
+    if complaints.get_complaint(cid) is None:
+        raise HTTPException(404, "Complaint not found")
+    dedup.clear_flag(cid)
+    st = complaints.get_complaint(cid)["status"]
+    with db.connect() as conn:
+        complaints._write_status_history(conn, cid, st, st, user["employee_id"], "Checked by staff: not a duplicate.")
+    return complaint_detail(complaints.get_complaint(cid), viewer=user)
+
+
 @app.post("/api/complaints/{cid}/action")
 def complaint_action(cid: str, body: ActionBody, user: dict = Depends(any_staff)):
     if body.action in workflow.SPECIAL:
         raise HTTPException(400, f"Use the {body.action} form for this step")
     c, to = _check(cid, body.action, user, body.notes)
+    target = None
+    if body.action == "duplicate":
+        m = re.search(r"CMP-\d{4}-\d+", (body.notes or "") + " " + (c.get("possible_duplicate_of") or ""))
+        target = complaints.get_complaint(m.group(0)) if m else None
+        if target and target["complaint_id"] == cid:
+            raise HTTPException(400, "A complaint cannot be a duplicate of itself")
+        if m and target is None:
+            raise HTTPException(400, f"Complaint {m.group(0)} not found")
     note = ACTION_NOTES[body.action] + (f": {body.notes.strip()}" if body.notes.strip() else "")
+    if target and target["complaint_id"] not in (body.notes or ""):
+        note += f": {target['complaint_id']}"
     complaints.update_status(cid, to, user["employee_id"], note)
+    if target:   # the reporters now follow the original complaint, which counts their report
+        with db.connect() as conn:
+            conn.execute("INSERT OR IGNORE INTO complaint_followers (complaint_id, user_id) "
+                         "SELECT ?, user_id FROM complaint_followers WHERE complaint_id = ?", (target["complaint_id"], cid))
+            conn.execute("UPDATE complaints SET duplicate_count = duplicate_count + 1 + ?, updated_at = ? WHERE complaint_id = ?",
+                         (c["duplicate_count"] or 0, db.now(), target["complaint_id"]))
+            complaints._write_status_history(conn, target["complaint_id"], target["status"], target["status"], user["employee_id"],
+                                             f"{cid} merged into this complaint as a duplicate.")
+    if body.action in ("duplicate", "restore"):
+        dedup.clear_flag(cid)
     if body.action == "reopen":
         with db.connect() as conn:
             conn.execute("UPDATE complaints SET reopened_count = reopened_count + 1 WHERE complaint_id = ?", (cid,))

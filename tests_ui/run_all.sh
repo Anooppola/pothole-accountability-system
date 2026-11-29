@@ -3,7 +3,7 @@
 T=${TMPDIR:-/tmp}/roadwatch-uitest
 P=~/Desktop/pothole-accountability-system
 cd $P
-for suite in features complaints_workflow; do
+for suite in ${=SUITES:-features complaints_workflow duplicates}; do
   rm -rf $T/data $T/shots && mkdir -p $T/data $T/shots
   POTHOLE_DATA_DIR=$T/data .venv/bin/python -c "
 from api import auth, main

@@ -163,6 +163,22 @@ def get_complaint(complaint_id: str):
         return dict(row) if row else None
 
 
+def add_duplicate_report(complaint_id: str, source_type: str, evidence_path: str, reason: str = "") -> dict:
+    """Attach a repeat report of the same pothole to an existing complaint (no new complaint)."""
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM complaints WHERE complaint_id = ?", (complaint_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"Complaint {complaint_id} not found")
+        conn.execute("UPDATE complaints SET duplicate_count = duplicate_count + 1, updated_at = ? WHERE complaint_id = ?",
+                     (now(), complaint_id))
+        _write_status_history(conn, complaint_id, row["status"], row["status"], "system",
+                              f"Duplicate report merged automatically ({reason})." if reason else
+                              f"Duplicate complaint flagged against existing complaint {complaint_id}.")
+        _add_evidence(conn, complaint_id, evidence_type=source_type, file_path=evidence_path, uploaded_by="citizen",
+                      note="Additional evidence for duplicate report", is_duplicate=1)
+    return {"complaint_id": complaint_id, "status": "Duplicate", "duplicate_of": complaint_id, "is_duplicate": True}
+
+
 def register_complaint(
     citizen_name: str,
     citizen_phone: str,
